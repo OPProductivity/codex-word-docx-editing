@@ -1,4 +1,4 @@
 interface:
-  display_name: "DOCX Editing Skill"
+  display_name: "DOCX Guard for Word"
   short_description: "Live Word edits, comments, tracked changes and DOCX checks"
   default_prompt: "Check whether the DOCX is open. Use snapshot and preview in live-word.md and editing-plans.md for live edits or protocol.md for closed files. Preserve formatting and verify the result."

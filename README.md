@@ -1,10 +1,24 @@
-# Microsoft Word DOCX editing for Codex
+# DOCX Guard for Word | Microsoft Word DOCX editing for Codex
 
 Edit a saved .docx while it stays open in Microsoft Word on Windows. The Codex agent skill can replace text, italicize titles, highlight passages, add native Word comments and request tracked changes. The live helper rehearses each batch on a copy, groups the live changes for Undo and checks the saved result.
 
 For example, ask Codex to do this with a disposable document:
 
 > Use $docx-editing-skill to find “Winter Notes” in the sentence “My copy of Winter Notes disappeared.” Show me the context first. After I approve, italicize the title and add a Word comment asking me to verify the edition. Leave other mentions alone.
+
+## Windows safeguards for open documents
+
+OpenAI’s bundled Documents skill (version 26.1130.10127 reviewed here) describes file editing with python-docx and OOXML helpers. DOCX Guard for Word adds a Windows workflow for the case where a writer keeps the document open in Word. These are differences in safeguards. We have no comparative crash-rate measurements.
+
+| Risk when using a file editor on an open document | What the live helper does |
+| --- | --- |
+| The saved file omits recent typing or a replacement collides with Word’s file lock | Requires a saved target, releases snapshot handles, then asks the existing Word instance to save. |
+| Several open files make the wrong document active | Matches the path and process and checks the active document around live changes. |
+| An ambiguous phrase or a mix of run styles could affect the wrong text | Checks exact context and rehearses on a copy before live edits. |
+| More requests could pile up when Word stops responding | Serializes cooperating writers, probes the window and stops on detected stalls. A blocked automation call can still take time. |
+| An interruption leaves partial edits | Records progress, watches for intermediate saves and checks the saved result against the rehearsal. Recovery can still require the writer. |
+
+The desktop plugin contains one skill and local scripts. It has no MCP server, hooks or remote service. OpenAI neither maintains nor endorses this project.
 
 ## Install the standalone skill
 

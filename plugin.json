@@ -1,14 +1,14 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "word-docx-editing",
-  "version": "0.1.0",
-  "description": "Codex agent skill for Microsoft Word on Windows. Edit open DOCX files with tracked changes, comments, italics, highlights, grouped Undo and verified saves. Includes offline OOXML tools.",
+  "name": "docx-guard",
+  "version": "0.2.0",
+  "description": "Edit saved DOCX files in desktop Microsoft Word on Windows. Preview exact edits, rehearse on a copy and verify saves. Requires Python and desktop Word.",
   "extensions": {
     "com.openai": {
       "interface": {
-        "displayName": "Word DOCX Editing",
-        "shortDescription": "Edit open Word documents on Windows with guarded saves.",
-        "longDescription": "Codex agent skill for Microsoft Word on Windows. Edit open DOCX files with tracked changes, comments, italics, highlights, grouped Undo and verified saves. Includes offline OOXML tools.",
+        "displayName": "DOCX Guard for Word",
+        "shortDescription": "Preview edits and verify saves in Word for Windows.",
+        "longDescription": "Edit saved local documents in desktop Word with native comments, tracked changes, highlights, italics and grouped Undo. Checks the active document, refuses ambiguous targets and rehearses edits on a private copy. Requires Windows, Word and a configured Python environment. Pause typing during each batch.",
         "developerName": "OPProductivity",
         "category": "Productivity",
         "capabilities": [
@@ -16,7 +16,8 @@
           "Write"
         ],
         "websiteURL": "https://github.com/OPProductivity/codex-word-docx-editing"
-      }
+      },
+      "requires_local_executor": true
     }
   }
 }

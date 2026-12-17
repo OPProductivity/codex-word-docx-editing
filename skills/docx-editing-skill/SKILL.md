@@ -7,6 +7,19 @@ description: Safe Microsoft Word .docx editing workflow for Codex agents. Use wh
 
 Use this skill whenever a task edits an existing `.docx` or adds Word comments while preserving formatting. The main risk is not invalid XML; it is XML that generic tools accept but Microsoft Word opens as corrupted. Follow the protocol, not intuition.
 
+## Desktop setup
+
+Use the scripts beside this SKILL.md, including when another DOCX skill is installed. On Windows check for `$HOME/.local/share/docx-live/Scripts/python.exe` and the packages in requirements.txt before contacting Word. If absent, explain the local requirements and get permission before installing dependencies. For a first install with uv, set $skill to the directory containing this file and run the following in PowerShell. Never reset an existing environment.
+
+```powershell
+$venv = "$HOME/.local/share/docx-live"
+if (Test-Path $venv) { throw "Inspect existing environment first" }
+uv venv $venv --python 3.14
+$py = "$venv/Scripts/python.exe"
+uv pip install --python $py -r "$skill/requirements.txt"
+& $py "$skill/scripts/word_plan_tests.py"
+```
+
 ## First check whether the target is open
 
 For an open Word document read [the live Word procedure](references/live-word.md) first. For live access use scripts/live_word.py list to identify the exact process, active target, saved state and tracking. For a live task, including planning only, read [editing plans](references/editing-plans.md). Use snapshot before planning. Run preview --snapshot ... --edits ... --out ... and inspect its exact context and warnings. Apply requires that original --preview file. Plain check is syntax only. When given a helper snapshot for offline planning, use it directly and do not run list, open Word or contact Word. A sample is in scripts/example-plan.json and the reusable synthetic end-to-end test is scripts/word_selfcheck.py. Use the existing engine in the dedicated interpreter. Never rebuild it from scratch. Use snapshot for package inspection of an open file. Apply already includes a backup, rehearsal and verification. Use one JSON plan for text, specific spans, italics, highlighting, native comments and tracked edits. The target must be Word's active document. Pause typing, saving and switching documents during apply. If the file changed on disk, inspect any intermediate save before recovery. The private trial tests grouped Undo. Never Undo on the user's behalf. Stop on any conflict or unresolved write. Never substitute untracked text for requested revisions. Never improvise a COM editor, interact with multiple instances during writes, terminate hidden Word processes or publish an offline file over an open document. Test on copies and preserve the original if the helper refuses. All package-writing examples below apply only to closed files and staged copies. Use a fresh --out for SDK comments.
