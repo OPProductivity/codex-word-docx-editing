@@ -1,0 +1,51 @@
+# Microsoft Word DOCX editing for Codex
+
+Edit a saved .docx while it stays open in Microsoft Word on Windows. The Codex agent skill can replace text, italicize titles, highlight passages, add native Word comments and request tracked changes. The live helper rehearses each batch on a copy, groups the live changes for Undo and checks the saved result.
+
+For example, ask Codex to do this with a disposable document:
+
+> Use $docx-editing-skill to find “Winter Notes” in the sentence “My copy of Winter Notes disappeared.” Show me the context first. After I approve, italicize the title and add a Word comment asking me to verify the edition. Leave other mentions alone.
+
+## Install the standalone skill
+
+Use Windows, desktop Microsoft Word, Git and [uv](https://docs.astral.sh/uv/). Review the source before running it. Run these PowerShell commands in a new working directory. If you already have this skill or its Python environment, inspect that installation before updating it.
+
+```powershell
+git clone https://github.com/OPProductivity/codex-word-docx-editing.git
+Set-Location codex-word-docx-editing
+$skill = "$HOME/.agents/skills/docx-editing-skill"
+$venv = "$HOME/.local/share/docx-live"
+if ((Test-Path $skill) -or (Test-Path $venv)) { throw "Existing installation found" }
+New-Item -ItemType Directory -Force "$HOME/.agents/skills" | Out-Null
+Copy-Item -Recurse ./skills/docx-editing-skill $skill
+uv venv $venv --python 3.14
+$py = "$venv/Scripts/python.exe"
+uv pip install --python $py -r "$skill/requirements.txt"
+& $py "$skill/scripts/word_plan_tests.py"
+& $py "$skill/scripts/live_word.py" check --edits "$skill/scripts/example-plan.json"
+```
+
+Start a fresh Codex session and mention `$docx-editing-skill`. The repository also includes a portable [plugin manifest](plugin.json). Choose one installation method to avoid duplicate skills. Plugin users need the same Python environment with dependencies from the packaged requirements file.
+
+## How to work with Word
+
+1. Save your document locally and select it in Word. Other documents may stay open. Start with a disposable copy.
+2. Ask the agent to preview changes. Review the exact sentences, spaces, references and formatting. A snapshot only includes saved content.
+3. **Pause typing, saving, Undo and switching documents during the edit.** The helper checks the active document, runs a private rehearsal and verifies the saved copy. Wait for the agent to report the result.
+4. If interrupted, preserve new typing separately and inspect Word and the run journal before recovery. Undo may also remove your typing. A manual save can put an intermediate version on disk. Never assume a stopped edit rolled back.
+
+The helper uses Windows COM automation through pywin32. It checks window responsiveness, document identity and unexpected changes. It cannot guarantee that Word will remain responsive or catch every concurrent save. Each successful batch has its own Undo group.
+
+## Scope and testing
+
+- Live edits target exact main-body text within a paragraph. Use surrounding context to distinguish repeated phrases. Avoid mixed-format anchors, tables, existing reviews and paragraph breaks.
+- Each batch supports up to 16 anchors and 32 content operations. These are helper limits. Native comments and revisions use the current Word reviewer identity.
+- The offline tests above do not open Word. For the optional four-document integration test, first close Word normally, then run `& $py "$skill/scripts/word_selfcheck.py"`. It uses synthetic documents.
+- For closed documents the skill includes Python XML tools, staged edits and validation. The optional Open XML SDK comment tool requires the .NET 8 SDK and NuGet restore. Never publish an offline rewrite over an open file.
+- Backups, snapshots, edit plans and logs may contain private content. Keep them outside shared repositories. The helper works locally. Your agent may send selected content to its model provider.
+
+## Agent references
+
+[Skill entry point](skills/docx-editing-skill/SKILL.md) · [Live Word workflow](skills/docx-editing-skill/references/live-word.md) · [Edit plan examples](skills/docx-editing-skill/references/editing-plans.md) · [Closed DOCX protocol](skills/docx-editing-skill/references/protocol.md)
+
+Independent community project. [MIT license](LICENSE).

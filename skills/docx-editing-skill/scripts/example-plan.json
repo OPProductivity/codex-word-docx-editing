@@ -1,0 +1,10 @@
+{
+  "track": true,
+  "edits": [
+    {"old": "The date was wrong.", "new": "The date was uncertain."},
+    {"old": "My copy of The Long Road disappeared.", "spans": [
+      {"text": "The Long Road", "italic": true, "highlight": "yellow", "comment": "Verify this title."}
+    ]},
+    {"old": "unnecessary ", "delete": true}
+  ]
+}

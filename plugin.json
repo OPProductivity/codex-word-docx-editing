@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "word-docx-editing",
+  "version": "0.1.0",
+  "description": "Codex agent skill for Microsoft Word on Windows. Edit open DOCX files with tracked changes, comments, italics, highlights, grouped Undo and verified saves. Includes offline OOXML tools.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Word DOCX Editing",
+        "shortDescription": "Edit open Word documents on Windows with guarded saves.",
+        "longDescription": "Codex agent skill for Microsoft Word on Windows. Edit open DOCX files with tracked changes, comments, italics, highlights, grouped Undo and verified saves. Includes offline OOXML tools.",
+        "developerName": "OPProductivity",
+        "category": "Productivity",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://github.com/OPProductivity/codex-word-docx-editing"
+      }
+    }
+  }
+}
