@@ -6,7 +6,7 @@ Use this for supported edits to an authorized open, saved local DOCX. Do not cop
 
 Use the installed helper. Do not regenerate the Python editor. The helper owns Word access, backup, trial, grouping, verification and recovery checks. Your tasks are to identify the right file, plan only approved changes and verify the outcome. Check $LASTEXITCODE after each command and stop on failure. Never retry by changing access methods.
 
-1. If given a helper snapshot for offline planning only, go to step 2 without contacting Word. For live work run list. Choose the unique full path and PID. Require active True, saved True and readOnly False on the target. An unsaved document elsewhere may remain open. If the target itself is unsaved, leave it untouched and ask the writer to save or resolve it. Do not save unrelated work. If the target is inactive, ask the writer to select it in its own Word instance. Never close windows, send keystrokes or switch focus.
+1. If given a helper snapshot for offline planning only, go to step 2 without contacting Word. For live work run list. Choose the unique full path and PID. Require active True, saved True and readOnly False on the target. An unsaved document elsewhere may remain open. If the target itself is unsaved, leave it untouched and ask the writer to save or resolve it. Do not save unrelated work. If the exact saved target is inactive and activation is authorized, use the activate command below once before planning. Otherwise ask the writer to select it. Never send keystrokes, close windows or move the caret.
 2. Read [editing-plans.md](editing-plans.md) before constructing a plan. For offline planning from a supplied helper snapshot, skip list and snapshot and never contact Word. Otherwise use snapshot even if an anchor is known. Plan from that specific snapshot. Do not feed normalized map text back to the helper.
 3. Preview the plan offline and review every proposed location and change. Use --preview for trial or apply. The plan, target and saved version must still match. Only apply if authorized. It rehearses automatically. A shell polling timeout is not a failed save. Poll the existing command rather than submitting another.
 4. Only claim success when the process exits successfully and prints the applied count and saved copy confirmation. Verify any requested formatting or review details using the saved copy or event journal. If the helper stops, report the last completed stage and any pending changes accurately. Do not acknowledge an interrupted run automatically.
@@ -35,7 +35,16 @@ $live = Join-Path $tools 'live_word.py'
 & $py $live list
 ```
 
-List shows PID, window handle, name, saved and read-only state. Match the user's exact local path and the corresponding PID. The target must already be the active document within its own Word instance. It need not be the foreground desktop application. Do not guess, change focus for the writer, open the original again, or rely on Word's default instance. If inactive, have the writer select the target in Word first. In tests, Word accepted StartCustomRecord on an inactive document but silently dropped the group. Stop on any ambiguous identity, busy dialog, unknown instance, protected view or unsaved target.
+List shows PID, window handle, name, saved and read-only state. Match the user's exact local path and the corresponding PID. The target must already be the active document within its own Word instance. It need not be the foreground desktop application. Never reopen the original or rely on the default instance. When authorized to make an edit and switch documents, automatically select the exact inactive saved target once before planning via the command below. It may bring Word forward. Respect user foreground preferences. Do not activate for inspection alone. Do not reactivate during or after an interrupted edit. No navigation or selection change is needed.
+
+```powershell
+& $py $live activate --pid $wordPid --docx $fullPath --workdir $audit
+if ($LASTEXITCODE -ne 0) { throw 'Activation stopped' }
+& $py $live list
+if ($LASTEXITCODE -ne 0) { throw 'Inventory stopped' }
+```
+
+Verify the same active path and PID before snapshot. In tests, Word accepted StartCustomRecord on an inactive document but silently dropped the group. Stop on any ambiguous identity, busy dialog, unknown instance, protected view or unsaved target.
 
 Use an absolute local path for each variable below. Write the approved UTF-8 plan to $plan. Put $audit in a local working folder away from unrelated files. Each command creates its own run folder. Treat copies as confidential.
 
@@ -100,7 +109,7 @@ One cooperating writer, one synchronous request at a time, no wait queue. Up to 
 
 Use shorter batches for review-heavy work. A cap is not a target. Before contacting Word, the helper probes the window with WM_NULL and a 1.5-second timeout. It checks window availability again during live operations. This is a responsiveness check and cannot diagnose the underlying cause. The five-second live threshold applies to individual calls and gaps in progress. A sequence of completed checks does not count as one stalled call.
 
-The watchdog collects stall.json after about five seconds without progress during the live phase or twenty seconds elsewhere. A slow live operation or thirty seconds elapsed during live work blocks the next guarded mutation or Save. These are checkpoints. A call already sent can remain blocked or complete. Ending Undo and restoring tracking are cleanup operations. Never assume a blocked call has been cancelled. Do not submit a second run while waiting.
+The watchdog collects stall.json after about five seconds without progress during the live phase or twenty seconds elsewhere, except during private Word COM activation. Activation reports a wait after about 20 seconds and blocks further editing after 60 seconds. This does not cancel a blocked call. List waits up to 30 seconds for an existing Word process to expose its windows without queuing COM calls. Window responsiveness and identity checks remain mandatory. A closed file needs no window activation. Use protocol.md after confirming it is closed. Run scripts/word_startup_tests.py for isolated startup and activation tests. A slow live operation or thirty seconds elapsed during live work blocks the next guarded mutation or Save. These are checkpoints. A call already sent can remain blocked or complete. Ending Undo and restoring tracking are cleanup operations. Never assume a blocked call has been cancelled. Do not submit a second run while waiting.
 
 Read the last few entries of events.jsonl. Inspect the window and compare saved state, before.docx, trial.docx and saved.docx when available. A failure before Save may leave partial unsaved edits. A failure after Save may already have reached disk. One Undo is a convenience and can also contain a person's intervening edits. Never automatically retry, Undo, Save As, discard, kill Word or restore over the file. Preserve unrelated edits. If uncertain, ask what the person sees, and coordinate recovery before doing more work.
 

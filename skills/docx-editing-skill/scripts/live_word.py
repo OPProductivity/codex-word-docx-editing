@@ -56,13 +56,24 @@ LOG = None
 journal = None
 stalled = threading.Event()
 deadline = float("inf")
-last_event = time.time()
+last_event = (time.monotonic(), "preflight")
+STARTUP_SECONDS = 60
+
+
+def progress_limit(phase, live):
+    if live:
+        return 5
+    return STARTUP_SECONDS if phase == "activation" else 20
+
+
+def startup_phase(event, op):
+    return "activation" if event == "before" and op == "DispatchEx" else "preflight"
 
 
 def log(event, **kw):
     if LOG:
         global journal, last_event
-        last_event = time.time()
+        last_event = (time.monotonic(), startup_phase(event, kw.get("op")))
         if not journal:
             journal = LOG.open("a", encoding="utf8", buffering=1)
         print(
@@ -99,6 +110,11 @@ def call(op, fun):
         raise
     if sequence == entry and deadline < float("inf") and time.monotonic() - start > 5:
         stalled.set()
+    if op == "DispatchEx":
+        elapsed = time.monotonic() - start
+        if elapsed > progress_limit("activation", deadline < float("inf")):
+            stalled.set()
+        log("activation completed", seconds=round(elapsed, 3))
     log("after", op=op)
     return result
 
@@ -237,6 +253,22 @@ def check_ui(hwnd):
     )
 
 
+def wait_for_word_windows():
+    """Only during list. Wait for a newly starting host without issuing COM requests."""
+    until = time.monotonic() + 30
+    initial = words()
+    while initial and initial == words() and not dialogs():
+        windows = roots()
+        if set(windows) == initial and all(
+            any(win32gui.IsWindowVisible(h) and win32gui.IsWindowEnabled(h) for h in handles)
+            for handles in windows.values()
+        ):
+            return
+        if time.monotonic() >= until:
+            raise RuntimeError("Word windows still starting or hidden. Inspect Word before editing.")
+        time.sleep(0.5)
+
+
 def inventory():
     r = roots()
     pids = words()
@@ -330,6 +362,7 @@ def private():
         log("private protected", pid=pid)
         blank.Close(0)
         del blank
+        guard()
         yield app
     finally:
         try:
@@ -410,8 +443,26 @@ def focused(d):
     )
 
 
+def activate_window(d, path, hwnd):
+    ready(d, path)
+    require(d.Windows.Count == 1 and d.ActiveWindow.Hwnd == hwnd, "Ambiguous target window")
+    check_ui(hwnd)
+    current = d.Application.ActiveWindow.Hwnd
+    if current != hwnd:
+        check_ui(current)
+        require(not dialogs() and d.Application.ActiveWindow.Hwnd == current, "Word state changed")
+        guard()
+        call("activate target window", lambda: d.ActiveWindow.Activate())
+    state(d, path)
+    require(d.ActiveWindow.Hwnd == hwnd, "Window changed during activation")
+
+
 def state(d, path, phase="initial"):
     focused(d)
+    ready(d, path, phase)
+
+
+def ready(d, path, phase="initial"):
     require(
         norm(d.FullName) == norm(path), "Document path changed. No live edits made."
     )
@@ -963,17 +1014,22 @@ def process(path, pid, edits, folder, commit, receipt, raw):
 
 
 def monitor(path, stop):
-    last = None
+    last = notified = None
     while not stop.wait(2):
         try:
-            stamp = last_event
-            if stamp != last and time.time() - stamp > (
-                5 if deadline < float("inf") else 20
-            ):
+            observed = last_event
+            stamp, phase = observed
+            elapsed = time.monotonic() - stamp
+            if phase == "activation" and elapsed >= 20 and stamp != notified:
+                notified = stamp
+                print("Waiting for private Word startup. No live edits. Do not start another writer.", file=sys.stderr, flush=True)
+            limit = progress_limit(phase, deadline < float("inf"))
+            if stamp != last and elapsed > limit and last_event is observed:
                 stalled.set()
                 last = stamp
                 report = {
                     "time": time.time(),
+                    "phase": phase, "elapsed": elapsed, "limit": limit,
                     "pids": sorted(words()),
                     "dialogs": dialogs(),
                     "windows": [
@@ -1008,6 +1064,7 @@ def main():
             "preview",
             "check",
             "list",
+            "activate",
             "acknowledge",
             "snapshot",
             "trial",
@@ -1063,6 +1120,7 @@ def main():
         return
     with lock():
         if args.mode == "list":
+            wait_for_word_windows()
             for pid, h, name, d in inventory():
                 active = d.Application.ActiveWindow.Hwnd == h
                 print(
@@ -1104,6 +1162,14 @@ def main():
                 )
                 preview.bind(saved, path, digest)
                 print("Saved disk text only. Unsaved changes are excluded.", saved)
+            elif args.mode == "activate":
+                require(args.pid and args.pid > 0 and path.suffix.lower() == ".docx"
+                        and not path.is_symlink() and not str(path).startswith(chr(92)*2),
+                        "Use a local DOCX and explicit Word PID")
+                Recovery(path, folder).check()
+                _, hwnd, _, doc = target(path, args.pid)
+                activate_window(doc, path, hwnd)
+                print("Verified active target. No edits or save.", hwnd, path)
             elif args.mode == "validate":
                 copy = folder / "open-test.docx"
                 snapshot(path, copy)

@@ -43,12 +43,16 @@ Start a fresh Codex session and mention `$docx-editing-skill`. The repository al
 
 ## How to work with Word
 
-1. Save your document locally and select it in Word. Other documents may stay open. Start with a disposable copy.
+1. Save your document locally. Other documents may stay open. With your permission the agent can activate the exact saved target once before planning. It may bring Word forward. Closed documents use the separate staged workflow and need no click. Start with a disposable copy.
 2. Ask the agent to preview changes. Review the exact sentences, spaces, references and formatting. A snapshot only includes saved content.
 3. **Pause typing, saving, Undo and switching documents during the edit.** The helper checks the active document, runs a private rehearsal and verifies the saved copy. Wait for the agent to report the result.
 4. If interrupted, preserve new typing separately and inspect Word and the run journal before recovery. Undo may also remove your typing. A manual save can put an intermediate version on disk. Never assume a stopped edit rolled back.
 
 The helper uses Windows COM automation through pywin32. It checks window responsiveness, document identity and unexpected changes. It cannot guarantee that Word will remain responsive or catch every concurrent save. Each successful batch has its own Undo group.
+
+## Startup and testing
+
+The inventory waits up to 30 seconds for Word windows. The private rehearsal allows 60 seconds for Word activation and reports a delay after 20 seconds. The five-second live progress check stays in place. These checks cannot cancel a blocked COM call. Run `& $py "$skill/scripts/word_startup_tests.py"` for startup and activation tests using four synthetic documents.
 
 ## Scope and testing
 
