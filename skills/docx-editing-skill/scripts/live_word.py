@@ -245,8 +245,11 @@ def responsive(hwnd):
 
 def check_ui(hwnd):
     require(
-        win32gui.IsWindow(hwnd) and responsive(hwnd),
-        "Word window unavailable or stalled. Inspect it before retrying.",
+        win32gui.IsWindow(hwnd), "Word window no longer exists. Check for closure."
+    )
+    require(
+        responsive(hwnd),
+        "Word window did not respond. Inspect it before retrying.",
     )
     require(
         win32gui.IsWindowEnabled(hwnd), "Word window disabled, possibly a modal dialog."
@@ -307,14 +310,18 @@ def norm(p):
     return os.path.normcase(os.path.abspath(p))
 
 
+class TargetMissing(RuntimeError):
+    """The completed Word inventory contains no document at this path."""
+
+
 def target(path, pid):
     rows = inventory()
     log("inventory", docs=[x[:3] for x in rows])
     hits = [r for r in rows if norm(r[2]) == norm(path)]
-    require(
-        len(hits) == 1 and hits[0][0] == pid,
-        "Expected exactly one open path in selected PID",
-    )
+    if not hits:
+        raise TargetMissing("Target is no longer open at this path. Check for closure or Save As.")
+    require(len(hits) == 1, "Ambiguous target: multiple open documents at this path.")
+    require(hits[0][0] == pid, "Target is open in a different Word process.")
     return hits[0]
 
 

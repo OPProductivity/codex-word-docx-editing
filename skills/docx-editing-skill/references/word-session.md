@@ -25,7 +25,7 @@ if ($LASTEXITCODE) { throw 'Stop and inspect Word.' }
 if ($LASTEXITCODE) { throw 'Stop. Inspect checkpoint and journal.' }
 ```
 
-Preparation keeps the document open and stores the last saved version first. Only if the target has pending edits does it save them in Word and capture the resulting version. Identical versions share one recovery file. Keep the receipt and recovery files unchanged. Set $source to the **source.json** path printed by this prepare command. A recovery folder also has source.json metadata. Never use that file as the receipt or infer the right receipt by date. A receipt issued before this upgrade cannot be used for commit.
+Preparation keeps the document open and stores the last saved version first. Only if the target has pending edits does it save them in Word and capture the resulting version. Identical versions share one recovery file. Keep the receipt and recovery files unchanged. Set $source to the **source.json** path printed by this prepare command. A recovery folder also has source.json metadata. Never use that file as the receipt or infer the right receipt by date. A commit requires a version 3 receipt. Word may reuse its outer window after the document is closed and reopened. Preparation records the file IDs of any matching temporary Word owner files. The helper checks those IDs again before validation, after validation and before closing. It never reads their contents or removes them. A change prompts a stop, even if another document has a similar owner filename. If no owner file is available, the window, process, open document, saved file and other checks still apply. No check can detect every possible session change.
 
 ```powershell
 $run = Split-Path -Parent $source
@@ -58,6 +58,16 @@ Commit tests edit.docx read-only in a private Word process, releases the private
 - On interruption, preserve and report the last completed phase before further edits. Check operation.json in the commit log folder, events.jsonl, the real path and hashes, the prior and original versions named by the preparation receipt, any remaining candidate and the rollback file if present. If the original is confirmed closed and unchanged and publication has not succeeded, the helper can reopen the verified original once. A changed, busy or ambiguous path remains untouched. After publication do not automatically replace the new document or retry reopening. A failed operation may have reached disk.
 - A pending record blocks additional coordinated writes. Use the existing live-word.md recovery procedure and exact reviewed run ID only after explicit inspection. Never clear a pending record automatically. An unrelated blank Word process remains a stop condition.
 
+## Reading an interruption report
+
+When a guarded command stops, look for `interruption.json` beside `events.jsonl`. Reports are best effort. A crash or blocked call may leave no report. A missing document can mean a closure or Save As. A missing window or changed owner file alone does not establish why the session changed.
+
+- Read the stopped phase, checkpoint save status, replacement outcome and observed disk match separately. A disk match describes saved bytes at inspection time. It cannot establish whether unsaved typing survives. Unknown means the helper could not check safely.
+- If the working copy still matches the reviewed edit, preserve it. After reporting the interruption and resolving any pending write, use a fresh guarded preparation in the intended open session. Compare the new source hash with the old one. Reuse unchanged reviewed content in the new candidate only if the sources match. Otherwise reconcile the edits with the new source. Review and verify the new candidate before a separately authorized commit. Never reuse the old receipt or automatically switch to closed-file editing.
+- A completed replacement can still have an interrupted reopening. If the disk matches the reviewed edit, do not apply it again. If publication is uncertain, check the actual file, rollback and recovery versions before taking action. Never infer success from the existence of a window.
+
 ## Local regression check
 
 Run scripts/word_session_tests.py with the skill interpreter when Word is idle. It uses four new synthetic documents in a private host, tests opt-out, defer, the configured save behavior, commit, rollback hashes and sibling protection. It closes only its disposable documents. Run this separately from other tests and writes. The standard plan, startup and live editing checks remain independent.
+
+With Word closed, run `scripts/word_interruption_tests.py` separately. It uses synthetic files in an isolated Word host and simulates failures around closing, replacement and reopening.

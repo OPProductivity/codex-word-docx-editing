@@ -136,10 +136,24 @@ def preflight(d, path, hwnd, dirty_ok=False):
 
 def locate(path, pid):
     local(path)
-    require(pid > 0 and pid in lw.words(), "Wrong Word PID")
+    require(pid > 0 and pid in lw.words(), "Expected Word process is no longer available.")
     _, hwnd, _, d = lw.target(path, pid)
     lw.verify_holders(path, pid)
     return hwnd, d
+
+
+def owner_ids(path):
+    # Word can recycle its outer window and rebuild document panes during normal use.
+    # Inspect only file IDs, never the contents of the temporary owner files.
+    ids = []
+    for name in sorted({"~$" + path.name[2:], "~$" + path.name}):
+        try:
+            item = path.with_name(name).lstat()
+        except FileNotFoundError:
+            continue
+        if item.st_ino:
+            ids.append([name, item.st_dev, item.st_ino])
+    return ids
 
 
 def proof(folder):
@@ -147,13 +161,94 @@ def proof(folder):
     return Path(os.environ["LOCALAPPDATA"]) / "CodexWordLive" / ("prepare-" + folder.name + ".json")
 
 
-def checkpoint(path, pid, folder, save):
+def observed(path):
+    """One local read, no Word calls, retries, or guesses about unsaved text."""
+    if lw.stalled.is_set():
+        return None
+    try:
+        local(path)
+        versions.plain(path)
+        before = identity(path)
+        data = lw.shared_bytes(path, path)
+        if before == identity(path):
+            return versions.sha(data)
+    except Exception:
+        pass
+    return None
+
+
+def interruption(folder, state, error):
+    """Diagnostics are evidence only. They never authorize a write or clear recovery."""
+    report = dict(state, error=str(error))
+    if isinstance(error, lw.TargetMissing):
+        report["target_missing_from_inventory"] = True
+    elif state.get("hwnd") and not lw.stalled.is_set():
+        try:
+            hwnd = state["hwnd"]
+            # A surviving HWND is not proof the document is still open.
+            if not lw.win32gui.IsWindow(hwnd) or lw.pidof(hwnd) != state["pid"]:
+                report["original_window_missing"] = True
+        except Exception:
+            pass
+    actual = observed(Path(state["path"])) if state.get("old") else None
+    disk_state = "unknown"
+    if actual:
+        if actual == state["old"]:
+            disk_state = "matches checkpoint"
+        elif actual == state.get("new"):
+            disk_state = "matches reviewed edit"
+        else:
+            disk_state = "differs from known versions"
+    report["disk"] = disk_state
+    candidate = state.get("stage")
+    if candidate:
+        found = observed(Path(candidate))
+        if not found:
+            status = "consumed by replacement" if state.get("published") else "missing or unverified"
+        elif found == state.get("new"):
+            status = "reviewed bytes preserved"
+        elif state.get("new"):
+            status = "differs from reviewed edit"
+        else:
+            status = "present, not reviewed"
+        report["candidate_status"] = status
+    if state.get("phase") == "verified":
+        outcome = "Replacement and reopen verified before interruption."
+    elif state.get("published"):
+        outcome = "Replacement completed. Reopen or final checks incomplete."
+    elif state.get("phase") == "publishing" or state.get("interrupted_at") == "publishing":
+        outcome = "Replacement status uncertain. Verify the file and rollback before recovery."
+    else:
+        outcome = "No replacement attempted in this run."
+    report["outcome"] = outcome
+    print(outcome, "Stage:", state["phase"], "Disk:", disk_state, file=sys.stderr)
+    print("Checkpoint save:", state.get("save", "unknown"), file=sys.stderr)
+    if state.get("interrupted_at") and state["interrupted_at"] != state["phase"]:
+        print("Interrupted during:", state["interrupted_at"], file=sys.stderr)
+    if candidate:
+        print("Working copy:", candidate, "-", status, file=sys.stderr)
+    if report.get("candidate_status") == "reviewed bytes preserved":
+        print("Keep the copy. A fresh checkpoint and review are required before reuse.", file=sys.stderr)
+    if report.get("original_window_missing") and not state.get("closed"):
+        print("Original Word window gone or changed. Check for closure.", file=sys.stderr)
+    result = folder / "interruption.json"
+    atomic(result, report)
+    print("Inspect", result, "and Word. No automatic retry.", file=sys.stderr)
+
+
+def checkpoint(path, pid, folder, save, state=None):
+    if state is None:
+        state = {}
+    state.update(phase="locating", save="not attempted")
     recovery = lw.Recovery(path, folder)
     recovery.check()
     hwnd, d = locate(path, pid)
+    state.update(phase="checking target", hwnd=hwnd)
     preflight(d, path, hwnd, save)
+    owners = owner_ids(path)
     initial = members(d.Application)
     prior, old = lw.backup(path, folder)
+    state.update(phase="backed up", before_save=str(prior), old=old)
     require(disk(path, folder) == old, "Unstable original")
     changed = not d.Saved
     if changed:
@@ -163,6 +258,7 @@ def checkpoint(path, pid, folder, save):
         require(not d.Saved and disk(path, folder) == old, "Concurrent save")
         require(lw.text(d) == previous, "Human input while preparing save")
         recovery.record("pending")
+        state.update(phase="saving", save="attempted, unverified")
         lw.mutate("checkpoint save", d.Save)
         end = time.monotonic() + 15
         while d.Application.BackgroundSavingStatus:
@@ -178,12 +274,15 @@ def checkpoint(path, pid, folder, save):
     require(
         disk(path, folder) == sha and (changed or sha == old), "Saved version changed"
     )
+    state.update(phase="checkpoint verified", old=sha, recovery=str(snap),
+                 save="verified" if changed else "not needed")
     siblings = [x for x in initial if x[0] != norm(path)]
     require(
         members(d.Application) == sorted(siblings + [(norm(path), True, 1)]),
         "Other documents changed",
     )
     preflight(d, path, hwnd)
+    require(owner_ids(path) == owners, "Word owner file changed during preparation.")
     # Stage on the target volume. ReplaceFileW consumes this exact reviewed file.
     work = folder
     if folder.stat().st_dev != path.stat().st_dev:
@@ -191,13 +290,15 @@ def checkpoint(path, pid, folder, save):
         work.mkdir()
     versions.plain(work)
     candidate = work / "edit.docx"
+    state.update(phase="staging", stage=str(candidate))
     with candidate.open("xb") as out:
         out.write(snap.read_bytes())
     versions.verify(candidate, sha)
     atomic(
         folder / "source.json",
         {
-            "version": 2,
+            "version": 3,
+            "owners": owners,
             "original": str(snap),
             "prior": str(prior),
             "prior_sha": old,
@@ -294,7 +395,10 @@ def replace(path, tmp, rollback):
         raise lw.ct.WinError(lw.ct.get_last_error())
 
 
-def commit(path, pid, folder, source, approved, accept, restore_position):
+def commit(path, pid, folder, source, approved, accept, restore_position, state=None):
+    if state is None:
+        state = {}
+    state.update(phase="checking receipt")
     require(accept, "Undo loss not accepted. Leave Word open and offer now or later.")
     require(
         source and source.is_absolute() and source.name == "source.json" and approved,
@@ -313,19 +417,25 @@ def commit(path, pid, folder, source, approved, accept, restore_position):
     original_file = Path(plan["original"])
     prior = Path(plan["prior"])
     tmp = Path(plan["candidate"])
-    local(tmp)
-    require(tmp.name == "edit.docx" and tmp.parent.name == source.parent.name
-            and tmp.stat().st_dev == path.stat().st_dev and norm(tmp) != norm(path),
-            "Invalid candidate path")
     require(
-        plan["version"] == 2
+        plan["version"] == 3
         and plan["run"] == source.parent.name
         and norm(plan["path"]) == norm(path)
         and plan["pid"] == pid
         and plan["sha"] == digest(original_file),
         "Wrong checkpoint or source",
     )
+    require(tmp.name == "edit.docx" and tmp.parent.name == source.parent.name
+            and norm(tmp) != norm(path), "Invalid candidate path")
     sha, stamp = plan["sha"], plan["stamp"]
+    state.update(phase="checking checkpoint", source=str(source), hwnd=plan["hwnd"],
+                 old=sha, stage=str(tmp), recovery=str(original_file), before_save=str(prior),
+                 save="verified" if plan["saved_pending"] else "not needed",
+                 closed=False, published=False, reopened=False)
+
+    local(tmp)
+    require(tmp.stat().st_dev == path.stat().st_dev, "Invalid candidate volume")
+
     def backups():
         versions.verify(original_file, sha)
         if prior != original_file:
@@ -334,13 +444,24 @@ def commit(path, pid, folder, source, approved, accept, restore_position):
     approved = approved.lower()
     require(sha != approved, "Unchanged candidate. Leave Word open.")
 
+    state["new"] = approved
+
+    def check_owners():
+        require(owner_ids(path) == plan["owners"],
+                "Word owner file changed. Check for a close and reopen.")
+
     def bind():
+        require(pid in lw.words() and lw.psutil.Process(pid).create_time() == plan["created"],
+                "Original Word process exited or changed.")
+        require(lw.win32gui.IsWindow(plan["hwnd"]) and lw.pidof(plan["hwnd"]) == pid,
+                "Original Word window no longer exists or changed. Check for closure.")
         hwnd, d = locate(path, pid)
         require(
             hwnd == plan["hwnd"]
             and lw.psutil.Process(pid).create_time() == plan["created"],
-            "Word session changed",
+            "Target window or Word process changed. Check for a close and reopen.",
         )
+        check_owners()
         preflight(d, path, hwnd)
         require(
             identity(path) == stamp
@@ -354,7 +475,9 @@ def commit(path, pid, folder, source, approved, accept, restore_position):
     initial = members(d.Application)
     hosts = lw.words()
     del d
+    state["phase"] = "validating copy"
     expected = rehearse(tmp, folder, approved)
+    state["phase"] = "rechecking session"
     hwnd, d = bind()
     app = d.Application
     require(
@@ -378,20 +501,8 @@ def commit(path, pid, folder, source, approved, accept, restore_position):
     mark = caret(d) if restore_position else None
     visible = bool(app.Visible)
     rollback = versions.root(path) / ("rollback-" + folder.name + ".docx")
-    record = {
-        "path": str(path),
-        "source": str(source),
-        "old": sha,
-        "new": approved,
-        "pid": pid,
-        "stage": str(tmp),
-        "rollback": str(rollback),
-        "recovery": str(original_file),
-        "before_save": str(prior),
-        "closed": False,
-        "published": False,
-        "reopened": False,
-    }
+    record = state
+    record["rollback"] = str(rollback)
 
     def phase(name, **changes):
         record.update(phase=name, **changes)
@@ -466,6 +577,7 @@ def commit(path, pid, folder, source, approved, accept, restore_position):
     try:
         phase("closing")
         preflight(d, path, hwnd)
+        check_owners()
         require(d.Saved, "Last-minute edits. Refusing close.")
         # Prompt if an edit races the last check. Never discard changes or suppress alerts.
         require(app.DisplayAlerts != 0 or not visible, "Word alerts disabled")
@@ -502,6 +614,7 @@ def commit(path, pid, folder, source, approved, accept, restore_position):
         )
         print("Before save:", prior, "Before edit:", original_file)
     except BaseException as exc:
+        record["interrupted_at"] = record["phase"]
         lw.log("interrupted", phase=record["phase"], error=str(exc))
         if record["phase"] in ("closed", "publishing") and not rollback.exists():
             try:
@@ -547,9 +660,10 @@ def main():
         stop = threading.Event()
         mon = threading.Thread(target=lw.monitor, args=(a.docx, stop), daemon=True)
         mon.start()
+        state = dict(mode=a.mode, path=str(a.docx), pid=a.pid, phase="starting")
         try:
             if a.mode == "prepare":
-                checkpoint(a.docx, a.pid, folder, save)
+                checkpoint(a.docx, a.pid, folder, save, state)
             else:
                 commit(
                     a.docx,
@@ -559,11 +673,19 @@ def main():
                     a.sha256,
                     a.accept_undo_loss,
                     cfg["restore_caret"] and not a.no_restore_caret,
+                    state,
                 )
             lw.log("done")
         except BaseException as exc:  # noqa: BLE001 - report failure at CLI boundary
-            lw.log("stopped", error=str(exc))
             print("STOP:", str(exc), file=sys.stderr)
+            try:
+                lw.log("stopped", error=str(exc))
+            except Exception:
+                pass
+            try:
+                interruption(folder, state, exc)
+            except Exception as diagnostic:
+                print("Incomplete interruption report:", diagnostic, file=sys.stderr)
             return 1
         finally:
             stop.set()

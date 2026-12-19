@@ -60,7 +60,7 @@ For example, ask the agent to mark a sentence as a possible cut with single stri
 
 For a paragraph split, new bookmark or page break, the agent can ask whether to proceed now or later. **Closing clears Undo history for that document.** The helper saves pending changes by default after advance notice and authorization. Disable this with `--no-save-unsaved` during preparation or set `allow_save_unsaved_target` to false in [word_session.json](skills/docx-editing-skill/scripts/word_session.json). A document with unsaved edits then stays open and untouched. The ordinary live editor still requires a saved target.
 
-The guarded workflow checks an edited copy in a private Word process, then briefly closes only the target in the original Word session. It verifies the replacement and reopens it. Other documents may stay open with unsaved changes. An interrupted replacement can leave the file closed. Inspect its journal before taking any further action. Use a local file outside synced folders. Do not use a safety refusal as a reason to switch workflows.
+The guarded workflow checks an edited copy in a private Word process, then briefly closes only the target in the original Word session. It verifies the replacement and reopens it. Other documents may stay open with unsaved changes. An interrupted replacement can leave the file closed. Check the journal and any `interruption.json` report before acting. The report distinguishes changes saved to disk from an interrupted reopen and identifies any remaining working copy. If Word reuses a window after a close and reopen, a change in its temporary owner file can still stop the edit. The helper compares file IDs without reading the owner file contents. Use a local file outside synced folders. Do not use a safety refusal as a reason to switch workflows.
 
 ## Where recovery files go
 
@@ -72,7 +72,7 @@ After verification the helper asks Windows to send a redundant trial or rollback
 
 The inventory waits up to 30 seconds for Word windows. The private rehearsal allows 60 seconds for Word activation and reports a delay after 20 seconds. The five-second live progress check stays in place. These checks cannot cancel a blocked COM call. Run `& $py "$skill/scripts/word_startup_tests.py"` for startup and activation tests using four synthetic documents.
 
-For offline recovery checks run `& $py "$skill/scripts/word_recovery_tests.py"`. For a guarded save, close and reopen test with four synthetic files run `& $py "$skill/scripts/word_session_tests.py"` while Word is idle. Run tests one at a time. The recovery tests deliberately report simulated retention warnings. Check the final result.
+For offline recovery checks run `& $py "$skill/scripts/word_recovery_tests.py"`. For a guarded save, close and reopen test with four synthetic files run `& $py "$skill/scripts/word_session_tests.py"` while Word is idle. With Word closed, run `& $py "$skill/scripts/word_interruption_tests.py"` to test manual closes and interrupted replacements. Run tests one at a time. The recovery tests deliberately report simulated retention warnings. Check the final result.
 
 ## Scope and testing
 
