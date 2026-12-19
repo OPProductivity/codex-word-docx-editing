@@ -1,6 +1,6 @@
 # DOCX Guard for Word | Microsoft Word DOCX editing for Codex
 
-Edit a saved .docx while it stays open in Microsoft Word on Windows. The Codex agent skill can replace text, italicize titles, highlight passages, add native Word comments and request tracked changes. The live helper rehearses each batch on a copy, groups the live changes for Undo and checks the saved result.
+Edit a saved .docx while it stays open in Microsoft Word on Windows. The Codex agent skill can replace text, italicize titles, highlight passages, mark or restore proposed cuts with strikethrough, add native Word comments and request tracked changes. The live helper rehearses each batch on a copy, groups the live changes for Undo and checks the saved result.
 
 For example, ask Codex to do this with a disposable document:
 
@@ -50,9 +50,15 @@ Start a fresh Codex session and mention `$docx-editing-skill`. The repository al
 
 The helper uses Windows COM automation through pywin32. It checks window responsiveness, document identity and unexpected changes. It cannot guarantee that Word will remain responsive or catch every concurrent save. Each successful live batch has its own Undo group.
 
+## Editing paragraphs with bookmarks
+
+A document can stay open while you edit text in paragraphs with a navigation bookmark at the very start. The helper checks whether the bookmark covers any text and verifies its name and position during rehearsal, after Undo and in the saved document. Bookmarks that span text or sit inside a paragraph still protect that part of the document.
+
+For example, ask the agent to mark a sentence as a possible cut with single strikethrough. The text stays in the document. You can ask the agent to remove the strike later. Both operations support grouped Undo.
+
 ## When an edit requires closing Word’s document
 
-For a paragraph split, bookmark or strikethrough, the agent can ask whether to proceed now or later. **Closing clears Undo history for that document.** The helper saves pending changes by default after advance notice and authorization. Disable this with `--no-save-unsaved` during preparation or set `allow_save_unsaved_target` to false in [word_session.json](skills/docx-editing-skill/scripts/word_session.json). A document with unsaved edits then stays open and untouched. The ordinary live editor still requires a saved target.
+For a paragraph split, new bookmark or page break, the agent can ask whether to proceed now or later. **Closing clears Undo history for that document.** The helper saves pending changes by default after advance notice and authorization. Disable this with `--no-save-unsaved` during preparation or set `allow_save_unsaved_target` to false in [word_session.json](skills/docx-editing-skill/scripts/word_session.json). A document with unsaved edits then stays open and untouched. The ordinary live editor still requires a saved target.
 
 The guarded workflow checks an edited copy in a private Word process, then briefly closes only the target in the original Word session. It verifies the replacement and reopens it. Other documents may stay open with unsaved changes. An interrupted replacement can leave the file closed. Inspect its journal before taking any further action. Use a local file outside synced folders. Do not use a safety refusal as a reason to switch workflows.
 

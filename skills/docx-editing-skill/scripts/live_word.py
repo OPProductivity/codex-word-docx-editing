@@ -550,13 +550,19 @@ def analyze(d, old, edits):
             "Range mismatch or table",
         )
         p = r.Paragraphs(1).Range
+        marks = p.Bookmarks
+        if marks.Count:
+            origin = p.Start
+            for mark in marks:
+                point = mark.Range
+                require(not mark.Name.startswith("_") and point.Start == point.End == origin,
+                        "Only paragraph-start navigation bookmarks are supported")
         require(
             not any(
                 getattr(p, k).Count
                 for k in (
                     "Fields",
                     "Hyperlinks",
-                    "Bookmarks",
                     "ContentControls",
                     "InlineShapes",
                     "Footnotes",
@@ -594,7 +600,7 @@ def analyze(d, old, edits):
         require(i + len(a) <= last, "Overlapping edits")
         expected = next_body(expected, i, a, b, op, tracking)
         if tracking and any(
-            {"highlight", "italic"}.intersection(s) for _, _, s in specs
+            {"highlight", "italic", "strike"}.intersection(s) for _, _, s in specs
         ):
             require(
                 d.TrackFormatting,
@@ -642,6 +648,12 @@ def change(d, r, pos, b, specs, mutate):
             val = -int(spec["italic"])
             mutate("italic", lambda: setattr(t.Font, "Italic", val))
             require(t.Font.Italic == val, "Italic mismatch")
+        if "strike" in spec:
+            val = -int(spec["strike"])
+            require(t.Font.DoubleStrikeThrough == 0, "Double strikethrough unsupported")
+            mutate("strike", lambda: setattr(t.Font, "StrikeThrough", val))
+            require(t.Font.StrikeThrough == val and t.Font.DoubleStrikeThrough == 0,
+                    "Strikethrough mismatch")
         if "highlight" in spec:
             val = wp.COLORS[spec["highlight"]]
             mutate("highlight", lambda: setattr(t, "HighlightColorIndex", val))
@@ -702,6 +714,8 @@ def apply(
     call("state", lambda: state(d, path, "live" if session else "trial"))
     before = signature(d)
     old, info, _ = before
+    if not session:
+        require(before[2][1] == wp.saved_bookmarks(path), "Word opened different bookmarks")
     plans, expected, tracking = call(
         "anchors and formatting", lambda: analyze(d, old, edits)
     )
@@ -815,6 +829,7 @@ def apply(
         if group and u.CustomRecordLevel == 1:
             call("end undo", lambda: u.EndCustomRecord())
     after = signature(d)
+    require(before[2][1] == after[2][1], "Bookmark changed. Stop before Save.")
     require(
         after[0] == expected,
         (
@@ -972,6 +987,8 @@ def process(path, pid, edits, folder, commit, receipt, raw):
         )
         call("trial close", lambda doc=d: doc.Close(0))
         check_package(trial)
+        require(wp.saved_bookmarks(trial) == reference[0][2][1],
+                "Saved trial lost or moved a bookmark. No live edits made.")
         d = open_copy(app, trial, True)
         require(signature(d) == reference[2], "Reopened trial differs")
         call("trial reclose", lambda doc=d: doc.Close(0))

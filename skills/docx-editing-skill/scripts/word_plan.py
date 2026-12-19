@@ -23,7 +23,7 @@ COLORS = {
     "gray50": 15,
     "gray25": 16,
 }
-FIELDS = {"italic", "highlight", "comment"}
+FIELDS = {"italic", "highlight", "comment", "strike"}
 MAX_ANCHORS = 16
 MAX_WRITES = 32
 
@@ -129,6 +129,8 @@ def parse(value):
             need(literal(token) and unique(b, token), "Span missing or repeated")
             if "italic" in span:
                 need(type(span["italic"]) is bool, "Boolean italic required")
+            if "strike" in span:
+                need(type(span["strike"]) is bool, "Boolean strike required")
             if "highlight" in span:
                 need(
                     isinstance(span["highlight"], str) and span["highlight"] in COLORS,
@@ -183,6 +185,7 @@ def body(xml):
                                 "b",
                                 "u",
                                 "strike",
+                                "dstrike",
                                 "highlight",
                                 "color",
                                 "sz",
@@ -217,11 +220,63 @@ def body(xml):
     return hashlib.sha256(repr(values).encode()).hexdigest()
 
 
+def bookmarks(xml):
+    """Return a stable main-story layout and the paragraphs unsafe for edits.
+
+    Word can renumber IDs on save. Pair by ID, compare by name, paragraph
+    and offset. Only collapsed, visible markers at the start are eligible.
+    """
+    starts, ends, names, blocked = {}, {}, set(), set()
+    points = {W + "bookmarkStart", W + "bookmarkEnd"}
+    text = {W + tag for tag in ("t", "delText", "instrText", "delInstrText")}
+    units = {W + tag for tag in ("tab", "br", "cr", "noBreakHyphen", "softHyphen",
+                                 "drawing", "object", "sym", "fldChar", "footnoteReference",
+                                 "endnoteReference", "commentReference")}
+    layout = []
+    for n, par in enumerate(xml.iter(W + "p"), 1):
+        offset = 0
+        for el in par.iter():
+            if el.tag in text:
+                offset += len(el.text or "")
+            elif el.tag in units:
+                offset += 1
+            elif el.tag in points:
+                if next(el.iterancestors(W + "p"), None) is not par:
+                    continue
+                key = el.get(W + "id")
+                need(key is not None, "Missing bookmark ID")
+                if el.tag == W + "bookmarkStart":
+                    name = el.get(W + "name", "")
+                    need(name and key not in starts and name.casefold() not in names,
+                         "Missing or duplicate bookmark")
+                    names.add(name.casefold())
+                    starts[key] = (name, n, offset, el)
+                else:
+                    need(key in starts and key not in ends, "Unpaired bookmark end")
+                    ends[key] = (n, offset, el)
+    need(len(starts) == len(ends) and
+         len(starts) + len(ends) == sum(1 for el in xml.iter() if el.tag in points),
+         "Unsupported bookmark outside paragraph or unmatched bookmark")
+    for key, (name, start, left, a) in starts.items():
+        end, right, b = ends[key]
+        layout.append((name, start, left, end, right))
+        if (start != end or left or right or name.startswith("_")
+                or a.getparent().tag != W + "p" or a.getnext() is not b
+                or a.get(W + "colFirst") is not None or a.get(W + "colLast") is not None):
+            blocked.update(range(start, end + 1))
+    return tuple(sorted(layout)), blocked
+
+
+def saved_bookmarks(path):
+    with ZipFile(path) as z:
+        return bookmarks(ET.fromstring(z.read("word/document.xml")))[0]
+
+
 def fingerprint(d):
     x = ET.fromstring(d.Content.WordOpenXML.encode("utf8"))
     b = x.find(".//" + W + "document/" + W + "body")
     need(b is not None, "Missing main story")
-    return body(b)
+    return body(b), bookmarks(b)[0]
 
 
 def package(path):
@@ -232,7 +287,7 @@ def package(path):
             if "word/comments.xml" in z.namelist()
             else []
         )
-        return body(doc), sorted(
+        return body(doc), bookmarks(doc)[0], sorted(
             (c.get(W + "author"), "".join(t.text or "" for t in c.iter(W + "t")))
             for c in cs
         )

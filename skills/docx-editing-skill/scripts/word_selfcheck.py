@@ -3,6 +3,8 @@
 from pathlib import Path
 import tempfile, subprocess, sys, json
 from docx import Document
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 import live_word as live
 
 
@@ -18,6 +20,13 @@ def main():
             d.add_paragraph("Monday was quiet.")
             d.add_paragraph("The title is Winter Notes.")
             d.add_paragraph("A separate anchor for deletion.")
+            for n, paragraph in enumerate(d.paragraphs, 1):
+                start, end = [OxmlElement("w:bookmark" + kind) for kind in ("Start", "End")]
+                for node in (start, end):
+                    node.set(qn("w:id"), str(n))
+                start.set(qn("w:name"), f"P{n}")
+                paragraph._p.insert(0, start)
+                paragraph._p.insert(1, end)
             d.save(path)
             files.append(path)
         plan = work / "edits.json"
@@ -30,6 +39,7 @@ def main():
                         {
                             "old": "Winter Notes",
                             "italic": True,
+                            "strike": True,
                             "highlight": "yellow",
                             "comment": "Check the title.",
                         },
@@ -100,9 +110,14 @@ def main():
                 c.Range.Text == "Check the title."
                 and c.Scope.Text == "Winter Notes"
                 and c.Scope.Italic == -1
+                and c.Scope.Font.StrikeThrough == -1
                 and c.Scope.HighlightColorIndex == 7,
                 "Missing annotation",
             )
+            for n in range(1, 4):
+                mark = target.Bookmarks(f"P{n}").Range
+                live.require(mark.Start == mark.End == target.Paragraphs(n).Range.Start,
+                             "Navigation bookmark moved")
             live.require(
                 target.Undo(1) and before == [live.signature(doc) for doc in docs],
                 "Grouped Undo or non-target state changed",

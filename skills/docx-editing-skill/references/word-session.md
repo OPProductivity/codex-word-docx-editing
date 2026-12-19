@@ -1,6 +1,6 @@
 # Guarded Word save, close and reopen
 
-Use this route only for an authorized package edit of an open local Windows DOCX that the live editor cannot perform. Examples include bookmarks, strikethrough, page breaks, paragraph splits and removing existing comments. The live editor remains the first choice for supported changes. A planning request, a refusal, a stalled session or an ambiguous anchor never authorizes switching routes. Do not start a second writer.
+Use this route only for an authorized package edit of an open local Windows DOCX that the live editor cannot perform. Examples include creating or moving bookmarks, page breaks, paragraph splits and removing existing comments. The live editor remains the first choice for supported changes. A planning request, a refusal, a stalled session or an ambiguous anchor never authorizes switching routes. Do not start a second writer.
 
 ## Before touching the draft
 

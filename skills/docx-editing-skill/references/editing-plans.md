@@ -10,6 +10,10 @@ Use [live-word.md](live-word.md) for the commands. The helper edits an open, sav
 4. Run preview with the original snapshot. It includes the schema checks. Compare every left + before + right and left + after + right against the request, including capitalization, punctuation, doubled or missing spaces and inherited styles. Check annotations and tracking separately. Paragraph numbers count XML paragraphs from one, including tables. They are hints, not stable IDs. The preview shows the intended final text, not the tracked change display. It cannot infer user intent.
 5. Resolve every warning. Correct the plan and generate a new preview file if necessary. Do not edit the receipt. Pass that exact preview and the same plan to apply. Do not request approval again for already approved unambiguous work. If the request itself is ambiguous, ask. Never omit an action or suppress a refusal. After a successful batch, snapshot again before planning the next one.
 
+## Marking passages without deleting them
+
+Use `[{"old":"Proposed cut.","strike":true}]` for single strikethrough and `strike: false` to remove it. Include a trailing space within old only when that space belongs to the proposed cut. Each strike setting counts as one action. Do not use delete for a proposed cut. A paragraph-start navigation bookmark does not require special plan syntax. Preview blocks protected bookmark ranges and other unsupported structures.
+
 ## Exact targeting
 
 To edit the second occurrence of a title, supply a unique containing phrase in the same paragraph. Only old changes. Context must contain old exactly once, with exact whitespace. If the context itself occurs more than once, expand it. If two passages differ only by whitespace, include additional distinguishing words or stop. Do not guess by position.

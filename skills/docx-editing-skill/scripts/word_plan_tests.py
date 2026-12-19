@@ -164,6 +164,61 @@ def main():
         )
         p.write_bytes(b"changed")
         reject("changed snapshot", lambda: V.build(p, raw), "snapshot changed")
+        # A paragraph navigation point is different from a bookmark spanning text.
+        from docx.oxml import OxmlElement
+        from docx.oxml.ns import qn
+        import word_plan as wp
+
+        def mark(kind, key, name=None):
+            el = OxmlElement("w:bookmark" + kind)
+            el.set(qn("w:id"), str(key))
+            if name:
+                el.set(qn("w:name"), name)
+            return el
+
+        def check_anchor():
+            sample.save(p)
+            return V.describe([dict(old="Start", strike=True)], p)
+
+        sample = Document()
+        para = sample.add_paragraph("Start here.")
+        first = mark("Start", 3, "Paragraph1")
+        last = mark("End", 3)
+        para._p.insert(0, first)
+        para._p.insert(1, last)
+        assert check_anchor()["actions"] == 1
+        before = wp.saved_bookmarks(p)
+        first.set(qn("w:id"), "52")
+        last.set(qn("w:id"), "52")
+        check_anchor()
+        assert wp.saved_bookmarks(p) == before
+        # A valid point must stay in the same paragraph at offset zero.
+        first.set(qn("w:name"), "Different")
+        check_anchor()
+        assert wp.saved_bookmarks(p) != before
+        first.set(qn("w:name"), "_Internal")
+        reject("hidden bookmark", check_anchor, "structured")
+        first.set(qn("w:name"), "Paragraph1")
+        para._p.append(last)
+        reject("bookmark spanning anchor", check_anchor, "structured")
+        assert wp.saved_bookmarks(p) != before
+        para._p.append(first)
+        para._p.append(last)
+        reject("mid-paragraph point", check_anchor, "structured")
+        para._p.remove(last)
+        reject("unpaired point", check_anchor, "bookmark")
+        para._p.insert(0, last)
+        reject("reversed bookmark", check_anchor, "bookmark")
+        sample = Document()
+        sample.add_paragraph("One")._p.append(mark("Start", 2, "Range"))
+        sample.add_paragraph("Start here.")
+        sample.add_paragraph("Three")._p.insert(0, mark("End", 2))
+        reject("range through paragraph", check_anchor, "structured")
+        sample.add_paragraph("More")._p.append(mark("Start", 2, "Other"))
+        reject("duplicate id", check_anchor, "duplicate")
+        reject("nonboolean strike", lambda: parse([dict(old="a", strike=1)]), "Boolean")
+        assert parse([dict(old="a", strike=False)])[1][0][2][0][2]["strike"] is False
+        assert parse([dict(old="a", spans=[dict(text="a", strike=True)])])
         print(
             "PASS",
             len(checks),

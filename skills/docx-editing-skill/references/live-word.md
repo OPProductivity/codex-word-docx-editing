@@ -75,6 +75,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Stopped. Inspect the journal.' }
 
 Disk monitoring samples file identity, size and timestamp between live operations and before the helper Save. It holds no read stream. A changed file triggers a journal entry and warning. If Word still reports unsaved work the helper stops. If Word reports saved it can continue after the normal content checks. This cannot identify the writer or catch every save. A stop before the helper Save never guarantees that disk is unchanged. Check a fresh snapshot against the recovery version in events.jsonl and inspect the open state. A manual Undo after a save can leave the prior changes on disk.
 
+## Navigation bookmarks
+
+A visible point bookmark at the start of a paragraph can stay in place for a supported edit. Use normal snapshot, preview and apply. Preview checks the paired XML markers. The live helper checks the Word range and compares bookmark names, paragraph numbers and offsets in the private trial, Undo, reopen and saved output. Word may renumber internal IDs. Ranged bookmarks, interior points and hidden bookmarks still block their affected paragraphs. Malformed bookmarks can stop the whole plan. Never remove bookmarks to pass validation.
+
 ## Plans
 
 A plain array preserves Word's current Track Changes setting. One edit per exact main-body target, unique alone or with an exact context field in the **original** text. Anchors may be in any order. Keep replacements narrow.
@@ -83,7 +87,8 @@ A plain array preserves Word's current Track Changes setting. One edit per exact
 [
   {"old":"an exact phrase","new":"the approved replacement"},
   {"old":"The book is Winter Notes.","spans":[{"text":"Winter Notes","italic":true}]},
-  {"old":"another distinct phrase","highlight":"yellow","comment":"Check this source."}
+  {"old":"another distinct phrase","highlight":"yellow","comment":"Check this source."},
+  {"old":"This sentence is a proposed cut.","strike":true}
 ]
 ```
 
@@ -101,7 +106,7 @@ To explicitly request native tracked edits, wrap the array. Only do this when au
 }
 ```
 
-- A replacement can have formatting and a comment. Without new, only the annotation changes. Use italic false or highlight "none" to clear direct italics or highlights. Native comments require nonblank single-line text up to 2,000 characters. Additions only. No comment replies, removals or resolutions. Never accept or reject revisions as part of live editing.
+- A replacement can have formatting and a comment. Without new, only the annotation changes. Use italic false, highlight "none" or strike false to clear the corresponding direct formatting. Single strikethrough uses the boolean strike on an anchor or span. A strike leaves the text intact. Double strikethrough is unsupported. Native comments require nonblank single-line text up to 2,000 characters. Additions only. No comment replies, removals or resolutions. Never accept or reject revisions as part of live editing.
 - Use spans for unambiguous substrings of the resulting phrase. Either annotate the whole phrase or use spans. Combine properties on one span. Distinct spans must not overlap. For a common title, anchor a unique surrounding sentence but format only the title. No rewriting mixed-style text.
 - Insertions and deletions take a separate anchor with just old and one action. Include intentional spaces explicitly. An empty new value is invalid. The helper checks tracked insertions and deletions against exact strings. Word may include deleted text in the automation text. Never accept changes to work around an offset error.
 - Highlight values are none, black, blue, turquoise, brightGreen, pink, red, yellow, white, darkBlue, teal, green, violet, darkRed, darkYellow, gray50 and gray25.

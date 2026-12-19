@@ -89,17 +89,17 @@ def paragraphs(file):
             "sdt",
             "footnoteReference",
             "endnoteReference",
-            "bookmarkStart",
             "txbxContent",
         )
     }
+    _, blocked_marks = wp.bookmarks(doc)
     for n, p in enumerate(doc.iter(W + "p"), 1):
         if any(a.tag == W + "txbxContent" for a in p.iterancestors()):
             continue
         buf = []
         protected = []
         pos = 0
-        unsafe = any(a.tag in {W + "tbl", W + "sdt"} for a in p.iterancestors())
+        unsafe = n in blocked_marks or any(a.tag in {W + "tbl", W + "sdt"} for a in p.iterancestors())
         for el in p.iter():
             if el.tag in blocked:
                 unsafe = True
