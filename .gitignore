@@ -9,3 +9,8 @@ obj/
 *.zip
 *.log
 .env
+
+Word recovery/
+Word runs/
+operation.json
+source.json

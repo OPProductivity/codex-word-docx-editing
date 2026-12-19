@@ -400,7 +400,7 @@ def check_package(path):
     require(ok, str(errors))
 
 
-def snapshot(src, dst, retain=True):
+def shared_bytes(src, dst):
     log("snapshot start", name=dst.name)
     h = win32file.CreateFile(
         str(src), win32con.GENERIC_READ, 7, None, win32con.OPEN_EXISTING, 0, None
@@ -412,12 +412,28 @@ def snapshot(src, dst, retain=True):
         require(len(data) == size, "Incomplete snapshot")
     finally:
         h.Close()
+    log("snapshot released", name=dst.name)
+    return data
+
+
+def snapshot(src, dst, retain=True):
+    data = shared_bytes(src, dst)
     if retain:
         with dst.open("xb") as f:
             f.write(data)
         check_package(dst)
-    log("snapshot released", name=dst.name)
     return hashlib.sha256(data).hexdigest()
+
+
+import word_recovery as versions
+
+
+def backup(path, folder):
+    data = shared_bytes(path, folder / "recovery.docx")
+    saved, digest = versions.store(path, data, check_package)
+    log("recovery version", file=str(saved), sha256=digest)
+    print("Recovery version:", saved, flush=True)
+    return saved, digest
 
 
 def validate(path):
@@ -924,7 +940,6 @@ def process(path, pid, edits, folder, commit, receipt, raw):
     require(pid and pid > 0, "Need explicit PID")
     recovery = Recovery(path, folder)
     recovery.check()
-    original = folder / "before.docx"
     trial = folder / "trial.docx"
     owner = psutil.Process(pid)
     require(pid in words(), "Expected running Word PID")
@@ -943,9 +958,11 @@ def process(path, pid, edits, folder, commit, receipt, raw):
         )
 
     ownership()
-    digest = snapshot(path, original)
+    original, digest = backup(path, folder)
     preview.verify(receipt, path, raw, original, digest)
-    shutil.copyfile(original, trial)
+    with original.open("rb") as src, trial.open("xb") as dst:
+        shutil.copyfileobj(src, dst)
+    versions.verify(trial, digest)
     with private() as app:
         d = open_copy(app, trial, False)
         reference = apply(d, trial, edits, receipt=receipt)
@@ -959,8 +976,10 @@ def process(path, pid, edits, folder, commit, receipt, raw):
         require(signature(d) == reference[2], "Reopened trial differs")
         call("trial reclose", lambda doc=d: doc.Close(0))
         del d, app
+    trial_hash = versions.sha(trial.read_bytes())
+    versions.verify(original, digest)
     if not commit:
-        print("trial verified, no live writes")
+        print("trial verified, no live writes. Separate trial retained for inspection.")
         return
     ownership()
     watch = SaveWatch(path)
@@ -996,21 +1015,38 @@ def process(path, pid, edits, folder, commit, receipt, raw):
             except OSError:
                 changed = True
             if changed or watch.count or watch.saving:
-                warning += " Disk may already contain partial or final changes. Compare a fresh snapshot with before.docx before recovery."
+                warning += " Disk may already contain partial or final changes. Compare a fresh snapshot with the recovery version in events.jsonl before recovery."
             log("recovery warning", reason=str(exc), advice=warning)
             raise RuntimeError(f"{exc} {warning}") from exc
         raise
     log("live end", intermediate_disk_changes=watch.count)
     del row
     gc.collect()
+    from io import BytesIO
     result = folder / "saved.docx"
-    snapshot(path, result)
-    require(
-        wp.package(trial) == wp.package(result),
-        "Saved package differs from trial. Inspect manually.",
-    )
-    recovery.record("verified")
+    data = shared_bytes(path, result)
+    try:
+        check_package(BytesIO(data))
+        require(
+            wp.package(trial) == wp.package(BytesIO(data)),
+            "Saved package differs from trial. Inspect manually.",
+        )
+        versions.verify(trial, trial_hash)
+        versions.verify(original, digest)
+        final_hash = versions.sha(data)
+        require(snapshot(path, result, retain=False) == final_hash, "Changed during verification")
+        log("saved verified", sha256=final_hash, source=str(original))
+        recovery.record("verified")
+    except BaseException:
+        with result.open("xb") as output:
+            output.write(data)
+        raise
     print(f"{len(reference[1])} applied, 0 missing. Saved copy verified.")
+
+    def witness():
+        versions.verify(original, digest)
+        require(snapshot(path, result, retain=False) == final_hash, "Saved file changed")
+    versions.recycle_duplicate(trial, trial_hash, witness, log)
 
 
 def monitor(path, stop):
@@ -1080,6 +1116,7 @@ def main():
     ap.add_argument("--preview", type=Path)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--reviewed-run")
+    ap.add_argument("--for-edit", action="store_true", help="Reuse a project recovery snapshot for an authorized live edit")
     args = ap.parse_args()
     if args.mode in ("check", "preview", "trial", "apply"):
         require(args.edits, "Use --edits with a JSON plan")
@@ -1154,13 +1191,17 @@ def main():
         threading.Thread(target=monitor, args=(path, stop), daemon=True).start()
         try:
             if args.mode == "snapshot":
-                saved = folder / "snapshot.docx"
-                digest = snapshot(path, saved)
+                if args.for_edit:
+                    saved, digest = backup(path, folder)
+                else:
+                    saved = folder / "snapshot.docx"
+                    digest = snapshot(path, saved)
                 require(
                     digest == snapshot(path, folder / "recheck.docx", retain=False),
                     "Unstable saved copy",
                 )
-                preview.bind(saved, path, digest)
+                if not args.for_edit:
+                    preview.bind(saved, path, digest)
                 print("Saved disk text only. Unsaved changes are excluded.", saved)
             elif args.mode == "activate":
                 require(args.pid and args.pid > 0 and path.suffix.lower() == ".docx"

@@ -1,14 +1,14 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "docx-guard",
-  "version": "0.2.1",
-  "description": "Edit saved DOCX files in desktop Microsoft Word on Windows. Preview exact edits, rehearse on a copy and verify saves. Requires Python and desktop Word.",
+  "version": "0.3.0",
+  "description": "Edit local DOCX files in desktop Word on Windows. Preview edits, verify saves and keep recovery copies. Requires Python and Microsoft Word.",
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "DOCX Guard for Word",
         "shortDescription": "Preview edits and verify saves in Word for Windows.",
-        "longDescription": "Edit saved local documents in desktop Word with native comments, tracked changes, highlights, italics and grouped Undo. Checks the active document, refuses ambiguous targets and rehearses edits on a private copy. Requires Windows, Word and a configured Python environment. Pause typing during each batch.",
+        "longDescription": "Edit local Word documents with native comments, tracked changes and grouped Undo. For operations that require closing the document, the helper can save and reopen it with permission. Closing clears Undo history. Requires Windows, Word and a configured Python environment. Pause typing during each batch.",
         "developerName": "OPProductivity",
         "category": "Productivity",
         "capabilities": [

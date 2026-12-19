@@ -1,5 +1,7 @@
 # Live editing with Microsoft Word on Windows
 
+For authorized operations outside the live plan schema use [the coordinated package workflow](word-session.md). Its prepare step can save pending work by default after advance notice. Its commit step requires authorization to close and lose Undo history. The ordinary live procedure below continues to require a saved document. Never switch routes following a safety refusal.
+
 Use this for supported edits to an authorized open, saved local DOCX. Do not copy historical project scripts. Keep the person's Word window open and let that document perform its own Save. If the file is closed, follow the package workflow in protocol.md. Never use an offline writer over an open file.
 
 ## Minimal recipe for any Codex model
@@ -9,7 +11,7 @@ Use the installed helper. Do not regenerate the Python editor. The helper owns W
 1. If given a helper snapshot for offline planning only, go to step 2 without contacting Word. For live work run list. Choose the unique full path and PID. Require active True, saved True and readOnly False on the target. An unsaved document elsewhere may remain open. If the target itself is unsaved, leave it untouched and ask the writer to save or resolve it. Do not save unrelated work. If the exact saved target is inactive and activation is authorized, use the activate command below once before planning. Otherwise ask the writer to select it. Never send keystrokes, close windows or move the caret.
 2. Read [editing-plans.md](editing-plans.md) before constructing a plan. For offline planning from a supplied helper snapshot, skip list and snapshot and never contact Word. Otherwise use snapshot even if an anchor is known. Plan from that specific snapshot. Do not feed normalized map text back to the helper.
 3. Preview the plan offline and review every proposed location and change. Use --preview for trial or apply. The plan, target and saved version must still match. Only apply if authorized. It rehearses automatically. A shell polling timeout is not a failed save. Poll the existing command rather than submitting another.
-4. Only claim success when the process exits successfully and prints the applied count and saved copy confirmation. Verify any requested formatting or review details using the saved copy or event journal. If the helper stops, report the last completed stage and any pending changes accurately. Do not acknowledge an interrupted run automatically.
+4. Only claim success when the process exits successfully and prints the applied count and saved copy confirmation. Verify the requested formatting and review details against the plan, verification output and event journal. The live helper checks the saved package in memory. A successful apply no longer leaves saved.docx. If the helper stops, report the last completed stage and any pending changes accurately. Do not acknowledge an interrupted run automatically.
 5. Native Word comments and revisions use the current reviewer identity. Mention that to the writer when relevant. Do not change global Word preferences. Treat the writer's wording and citations separately from these file-safety instructions.
 
 The following example validates the bundled synthetic plan without editing anything.
@@ -49,8 +51,8 @@ Verify the same active path and PID before snapshot. In tests, Word accepted Sta
 Use an absolute local path for each variable below. Write the approved UTF-8 plan to $plan. Put $audit in a local working folder away from unrelated files. Each command creates its own run folder. Treat copies as confidential.
 
 ```powershell
-# Before drafting. Use snapshot.docx in the printed run folder for $snapshot.
-& $py $live snapshot --docx $fullPath --workdir $audit
+# For authorized editing, set $snapshot to the exact snapshot.docx path printed below.
+& $py $live snapshot --for-edit --docx $fullPath --workdir $audit
 if ($LASTEXITCODE -ne 0) { throw 'Snapshot failed' }
 # Review raw_text and nearby paragraphs, then write the UTF-8 plan.
 & $py (Join-Path $tools 'inspect_docx_text.py') --docx $snapshot --json --out (Join-Path $audit 'map.json')
@@ -59,6 +61,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Inspection failed' }
 & $py $live preview --snapshot $snapshot --edits $plan --out $preview
 if ($LASTEXITCODE -ne 0) { throw 'Plan failed' }
 ```
+
+For a read-only request omit --for-edit to keep a separate planning snapshot inside the private audit folder. For an authorized edit --for-edit lets apply reuse the planning snapshot as the recovery copy. See [recovery storage](word-recovery.md).
 
 Pause here. Inspect the preview. For planning only, return the plan and findings now. Keep the receipt unmodified. Snapshot and source.json must remain together. Plain check --edits validates schema and cross-edit conflicts only. Adding --snapshot and --out to check performs the same offline checks as preview.
 
@@ -69,7 +73,7 @@ For an authorized live edit, pause typing, switching documents and manual saves.
 if ($LASTEXITCODE -ne 0) { throw 'Stopped. Inspect the journal.' }
 ```
 
-Disk monitoring samples file identity, size and timestamp between live operations and before the helper Save. It holds no read stream. A changed file triggers a journal entry and warning. If Word still reports unsaved work the helper stops. If Word reports saved it can continue after the normal content checks. This cannot identify the writer or catch every save. A stop before the helper Save never guarantees that disk is unchanged. Check a fresh snapshot against before.docx and inspect the open state. A manual Undo after a save can leave the prior changes on disk.
+Disk monitoring samples file identity, size and timestamp between live operations and before the helper Save. It holds no read stream. A changed file triggers a journal entry and warning. If Word still reports unsaved work the helper stops. If Word reports saved it can continue after the normal content checks. This cannot identify the writer or catch every save. A stop before the helper Save never guarantees that disk is unchanged. Check a fresh snapshot against the recovery version in events.jsonl and inspect the open state. A manual Undo after a save can leave the prior changes on disk.
 
 ## Plans
 
@@ -111,7 +115,7 @@ Use shorter batches for review-heavy work. A cap is not a target. Before contact
 
 The watchdog collects stall.json after about five seconds without progress during the live phase or twenty seconds elsewhere, except during private Word COM activation. Activation reports a wait after about 20 seconds and blocks further editing after 60 seconds. This does not cancel a blocked call. List waits up to 30 seconds for an existing Word process to expose its windows without queuing COM calls. Window responsiveness and identity checks remain mandatory. A closed file needs no window activation. Use protocol.md after confirming it is closed. Run scripts/word_startup_tests.py for isolated startup and activation tests. A slow live operation or thirty seconds elapsed during live work blocks the next guarded mutation or Save. These are checkpoints. A call already sent can remain blocked or complete. Ending Undo and restoring tracking are cleanup operations. Never assume a blocked call has been cancelled. Do not submit a second run while waiting.
 
-Read the last few entries of events.jsonl. Inspect the window and compare saved state, before.docx, trial.docx and saved.docx when available. A failure before Save may leave partial unsaved edits. A failure after Save may already have reached disk. One Undo is a convenience and can also contain a person's intervening edits. Never automatically retry, Undo, Save As, discard, kill Word or restore over the file. Preserve unrelated edits. If uncertain, ask what the person sees, and coordinate recovery before doing more work.
+Read the last few entries of events.jsonl. Inspect the window and compare saved state, the recovery snapshot listed in events.jsonl, trial.docx and saved.docx when available. A failure before Save may leave partial unsaved edits. A failure after Save may already have reached disk. One Undo is a convenience and can also contain a person's intervening edits. Never automatically retry, Undo, Save As, discard, kill Word or restore over the file. Preserve unrelated edits. If uncertain, ask what the person sees, and coordinate recovery before doing more work.
 
 
 The helper checks the main body text against the expected intermediate result before and after each content operation. It checks the active document and Undo level too. A mismatch interrupts the batch and attempts to close its Undo group without saving. These checks cannot prevent a keystroke from entering the same group or detect every formatting-only change or edit in another story. Keep typing paused. After an interruption leave the documents open, preserve any new typing separately before Undo, inspect every involved document and verify the journal for group closure and Save status. Never assume a stopped run reverted earlier operations.
@@ -125,7 +129,7 @@ A durable pending marker in the user's LocalAppData/CodexWordLive directory bloc
 ## Why the safeguards matter
 
 - A global named mutex covers cooperating live sessions and closed publication. It cannot stop other software or people. Two Word processes have reported the same path writable while Restart Manager identified only one. Check window inventory, PID, path and holders together. A holder check may refuse even a harmless reader.
-- Use short shared reads allowing read/write/delete and release before any edits. An ordinary Python file or ZIP reader held during Word Save can cause a permission error. Sharing delete permits compatible replacement attempts. The old handle can still see old data. Snapshot checks two reads and retains one copy. An apply takes one backup, rehearses on a copy, checks the original digest again and verifies the saved file. The helper does not send files to a model. Keep full XML and journals out of chat. Inspect only the text or evidence needed.
+- Use short shared reads allowing read/write/delete and release before any edits. An ordinary Python file or ZIP reader held during Word Save can cause a permission error. Sharing delete permits compatible replacement attempts. The old handle can still see old data. Snapshot checks two reads and retains one copy. Apply reuses or creates one independent backup, rehearses on a separate trial, checks the original digest again and verifies the saved file. Only a verified apply can recycle its trial. A separately requested trial is retained. The helper does not send files to a model. Keep full XML and journals out of chat. Inspect only the text or evidence needed.
 - The private trial uses a newly identified invisible Word process. Windows Job Object ownership starts after identification. Quit and verify exit before live writes. A crash before job assignment needs inspection. Never terminate other processes by title, including blank titles. No private instance may edit the original.
 - During live editing only the existing Word document handles content. Restart Manager queries metadata. The private trial checks one Undo after Save against the starting state, closes without saving that Undo, then verifies the saved file on reopen. During live editing the helper checks the active document and Undo level around each content change. The helper verifies the private reopen, main text, selected formatting, review anchors and saved package against the trial. It does not certify every style, footer, object or layout. Render layout-sensitive staged output. Report successful counts and any limits.
 - Closed-file publishing probes exclusive access and compares hashes. There is a short check-to-replacement race with unrelated programs. Keep the document closed through publication. Never remove an owner marker just to force access.

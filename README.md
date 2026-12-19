@@ -48,11 +48,25 @@ Start a fresh Codex session and mention `$docx-editing-skill`. The repository al
 3. **Pause typing, saving, Undo and switching documents during the edit.** The helper checks the active document, runs a private rehearsal and verifies the saved copy. Wait for the agent to report the result.
 4. If interrupted, preserve new typing separately and inspect Word and the run journal before recovery. Undo may also remove your typing. A manual save can put an intermediate version on disk. Never assume a stopped edit rolled back.
 
-The helper uses Windows COM automation through pywin32. It checks window responsiveness, document identity and unexpected changes. It cannot guarantee that Word will remain responsive or catch every concurrent save. Each successful batch has its own Undo group.
+The helper uses Windows COM automation through pywin32. It checks window responsiveness, document identity and unexpected changes. It cannot guarantee that Word will remain responsive or catch every concurrent save. Each successful live batch has its own Undo group.
+
+## When an edit requires closing Word’s document
+
+For a paragraph split, bookmark or strikethrough, the agent can ask whether to proceed now or later. **Closing clears Undo history for that document.** The helper saves pending changes by default after advance notice and authorization. Disable this with `--no-save-unsaved` during preparation or set `allow_save_unsaved_target` to false in [word_session.json](skills/docx-editing-skill/scripts/word_session.json). A document with unsaved edits then stays open and untouched. The ordinary live editor still requires a saved target.
+
+The guarded workflow checks an edited copy in a private Word process, then briefly closes only the target in the original Word session. It verifies the replacement and reopens it. Other documents may stay open with unsaved changes. An interrupted replacement can leave the file closed. Inspect its journal before taking any further action. Use a local file outside synced folders. Do not use a safety refusal as a reason to switch workflows.
+
+## Where recovery files go
+
+The helpers use a **Word recovery** folder alongside the document, inside **With Codex** if that directory already exists. They do not create a With Codex folder. Each document has a separate folder of timestamped versions. An identical saved version can be reused. Saving pending changes can add a second version. These are private local files and can include confidential writing. Keep the document, audit folder and recovery area outside shared repositories and synced folders.
+
+After verification the helper asks Windows to send a redundant trial or rollback file to the Recycle Bin. If recycling is blocked, check the reported path. The helper never empties the Bin or expires recovery versions. Journals, read-only inspection snapshots and files from interrupted operations are retained. The [recovery guide](skills/docx-editing-skill/references/word-recovery.md) explains how to locate them.
 
 ## Startup and testing
 
 The inventory waits up to 30 seconds for Word windows. The private rehearsal allows 60 seconds for Word activation and reports a delay after 20 seconds. The five-second live progress check stays in place. These checks cannot cancel a blocked COM call. Run `& $py "$skill/scripts/word_startup_tests.py"` for startup and activation tests using four synthetic documents.
+
+For offline recovery checks run `& $py "$skill/scripts/word_recovery_tests.py"`. For a guarded save, close and reopen test with four synthetic files run `& $py "$skill/scripts/word_session_tests.py"` while Word is idle. Run tests one at a time. The recovery tests deliberately report simulated retention warnings. Check the final result.
 
 ## Scope and testing
 
@@ -64,6 +78,6 @@ The inventory waits up to 30 seconds for Word windows. The private rehearsal all
 
 ## Agent references
 
-[Skill entry point](skills/docx-editing-skill/SKILL.md) · [Live Word workflow](skills/docx-editing-skill/references/live-word.md) · [Edit plan examples](skills/docx-editing-skill/references/editing-plans.md) · [Closed DOCX protocol](skills/docx-editing-skill/references/protocol.md)
+[Skill entry point](skills/docx-editing-skill/SKILL.md) · [Live Word workflow](skills/docx-editing-skill/references/live-word.md) · [Edit plan examples](skills/docx-editing-skill/references/editing-plans.md) · [Guarded save and reopen](skills/docx-editing-skill/references/word-session.md) · [Closed DOCX protocol](skills/docx-editing-skill/references/protocol.md)
 
 Independent community project. [MIT license](LICENSE).

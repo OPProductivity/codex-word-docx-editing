@@ -2,7 +2,7 @@
 
 ## Windows open-document priority
 
-Read [live-word.md](live-word.md) before touching an open target. Its rules govern open Word sessions. All offline recipes here are restricted to closed documents and staging files.
+Read [live-word.md](live-word.md) before touching an open target. Its rules govern open Word sessions. All offline recipes here are restricted to closed documents and staging files. For an open target needing an unsupported package edit, use [word-session.md](word-session.md). Only edit the working duplicate from prepare. Use commit for guarded publication and reopening.
 
 ## Purpose
 

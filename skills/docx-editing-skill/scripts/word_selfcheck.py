@@ -51,10 +51,10 @@ def main():
             before = [live.signature(doc) for doc in docs]
             cli = [sys.executable, live.__file__]
             subprocess.run(
-                cli + ["snapshot", "--docx", str(files[0]), "--workdir", str(work)],
+                cli + ["snapshot", "--for-edit", "--docx", str(files[0]), "--workdir", str(work)],
                 check=True,
             )
-            snap = next(work.glob("*/snapshot.docx"))
+            snap = next(work.rglob("snapshot.docx"))
             receipt = work / "preview.json"
             subprocess.run(
                 cli
@@ -88,6 +88,12 @@ def main():
             live.require(
                 not target.TrackRevisions and target.Revisions.Count >= 3,
                 "Missing revisions",
+            )
+            live.require(
+                len(list(work.rglob("snapshot.docx"))) == 1
+                and not any(work.rglob("trial.docx"))
+                and not any(work.rglob("saved.docx")),
+                "Inspect retained trial or backup count",
             )
             c = target.Comments(1)
             live.require(
