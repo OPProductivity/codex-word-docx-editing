@@ -62,6 +62,8 @@ For a paragraph split, new bookmark or page break, the agent can ask whether to 
 
 The guarded workflow checks an edited copy in a private Word process, then briefly closes only the target in the original Word session. It verifies the replacement and reopens it. Other documents may stay open with unsaved changes. An interrupted replacement can leave the file closed. Check the journal and any `interruption.json` report before acting. The report distinguishes changes saved to disk from an interrupted reopen and identifies any remaining working copy. If Word reuses a window after a close and reopen, a change in its temporary owner file can still stop the edit. The helper compares file IDs without reading the owner file contents. Use a local file outside synced folders. Do not use a safety refusal as a reason to switch workflows.
 
+If you close the document yourself for an edit, the skill instructs the agent to reopen it in Word after verifying the saved result. You can ask to leave it closed. Documents that were already closed before the task stay closed by default.
+
 ## Where recovery files go
 
 The helpers use a **Word recovery** folder alongside the document, inside **With Codex** if that directory already exists. They do not create a With Codex folder. Each document has a separate folder of timestamped versions. An identical saved version can be reused. Saving pending changes can add a second version. These are private local files and can include confidential writing. Keep the document, audit folder and recovery area outside shared repositories and synced folders.

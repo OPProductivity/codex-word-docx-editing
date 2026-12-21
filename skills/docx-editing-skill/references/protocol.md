@@ -4,6 +4,8 @@
 
 Read [live-word.md](live-word.md) before touching an open target. Its rules govern open Word sessions. All offline recipes here are restricted to closed documents and staging files. For an open target needing an unsupported package edit, use [word-session.md](word-session.md). Only edit the working duplicate from prepare. Use commit for guarded publication and reopening.
 
+If the writer closes a document for the requested edit, automatically reopen the verified original in Word after the edit succeeds, unless the writer prefers otherwise. Respect standing reopening preferences. If the document was already closed before the task, leave it closed unless the writer asks to open it or has a standing preference to do so. Verify that the editable document is open at the original path. Never open a backup or staging copy in its place.
+
 ## Purpose
 
 This protocol exists because DOCX files can pass ZIP/XML checks and still trigger Microsoft Word repair/corruption warnings. The goal is to give a fresh Codex agent a low-interpretation workflow that works in practice.
