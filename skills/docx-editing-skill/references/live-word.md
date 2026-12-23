@@ -8,7 +8,7 @@ Use this for supported edits to an authorized open, saved local DOCX. Do not cop
 
 Use the installed helper. Do not regenerate the Python editor. The helper owns Word access, backup, trial, grouping, verification and recovery checks. Your tasks are to identify the right file, plan only approved changes and verify the outcome. Check $LASTEXITCODE after each command and stop on failure. Never retry by changing access methods.
 
-1. If given a helper snapshot for offline planning only, go to step 2 without contacting Word. For live work run list. Choose the unique full path and PID. Require active True, saved True and readOnly False on the target. An unsaved document elsewhere may remain open. If the target itself is unsaved, leave it untouched and ask the writer to save or resolve it. Do not save unrelated work. If the exact saved target is inactive and activation is authorized, use the activate command below once before planning. Otherwise ask the writer to select it. Never send keystrokes, close windows or move the caret.
+1. If given a helper snapshot for offline planning only, go to step 2 without contacting Word. For live work run list. Choose the unique full path and PID. Require saved True and readOnly False on the exact target. An unsaved document elsewhere may remain open. Leave an unsaved target alone and ask the writer to save or resolve it. Do not save unrelated work. If the target is inactive, leave the current document selected for snapshot, preview and rehearsal. When a temporary switch is authorized, use apply --temporary-focus in the same Word process as the target. Otherwise have the writer select the target before apply. Never send keystrokes, close windows or move the caret.
 2. Read [editing-plans.md](editing-plans.md) before constructing a plan. For offline planning from a supplied helper snapshot, skip list and snapshot and never contact Word. Otherwise use snapshot even if an anchor is known. Plan from that specific snapshot. Do not feed normalized map text back to the helper.
 3. Preview the plan offline and review every proposed location and change. Use --preview for trial or apply. The plan, target and saved version must still match. Only apply if authorized. It rehearses automatically. A shell polling timeout is not a failed save. Poll the existing command rather than submitting another.
 4. Only claim success when the process exits successfully and prints the applied count and saved copy confirmation. Verify the requested formatting and review details against the plan, verification output and event journal. The live helper checks the saved package in memory. A successful apply no longer leaves saved.docx. If the helper stops, report the last completed stage and any pending changes accurately. Do not acknowledge an interrupted run automatically.
@@ -37,7 +37,17 @@ $live = Join-Path $tools 'live_word.py'
 & $py $live list
 ```
 
-List shows PID, window handle, name, saved and read-only state. Match the user's exact local path and the corresponding PID. The target must already be the active document within its own Word instance. It need not be the foreground desktop application. Never reopen the original or rely on the default instance. When authorized to make an edit and switch documents, automatically select the exact inactive saved target once before planning via the command below. It may bring Word forward. Respect user foreground preferences. Do not activate for inspection alone. Do not reactivate during or after an interrupted edit. No navigation or selection change is needed.
+List shows PID, window handle, name, saved and read-only state. Match the user's exact local path and the corresponding PID. Only the actual live edit needs the target active in its Word instance. Desktop foreground and Word's active document are separate. Check for saved, writable local content. For a live edit, respect permission to switch Word documents, including an explicit standing preference. A temporary switch may bring Word forward. An agent should not repeatedly ask to select a document when the writer has already authorized that switch. Never activate for inspection. Never reactivate on a safety stop.
+
+### Working with multiple documents
+
+For an inactive target use `apply --temporary-focus` with permission. Leave all windows in place during planning and the private rehearsal. The helper rechecks the exact process, handle, path, document state, saved version and anchors before the live write. It activates only the target in its own Word instance. If it was already active there is no switch. No fixed number of open documents is assumed. Process multiple targets serially, each with a fresh inventory, plan and verification. Never run concurrent live edits.
+
+Before switching a visible Word window, the helper waits for 1.2 seconds without desktop input, for up to six seconds. It checks the Windows session's last input timestamp, without collecting key values, typed text or mouse coordinates. Scrolling and mouse movement can also delay a switch. This cannot tell whether a person is reading or will start typing. A changed window or continuous activity can stop the attempt before any live edit. No queued retry. Check the journal and coordinate with the writer before another attempt. The writer may read during preparation, but should pause typing, saves, Undo and window switches during the live change. The active document still matters for grouped Undo.
+
+After a verified save the helper tries once to return to the exact prior Word window, preserving its selection and unsaved content. It does not activate a different application or another Word process. Late input, a different foreground window, a missing reader, an open dialog or a failed check can suppress restoration. Report this separately from a verified edit. Never reapply to fix a focus problem. On interruption preserve the current state and follow recovery instructions.
+
+Keep the explicit `activate` command for a separately authorized persistent switch or the guarded save/close/reopen workflow. It also checks for quiet before switching visible windows. That workflow still requires the target active throughout preparation and commit. It never uses `--temporary-focus`.
 
 ```powershell
 & $py $live activate --pid $wordPid --docx $fullPath --workdir $audit
@@ -46,7 +56,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Activation stopped' }
 if ($LASTEXITCODE -ne 0) { throw 'Inventory stopped' }
 ```
 
-Verify the same active path and PID before snapshot. In tests, Word accepted StartCustomRecord on an inactive document but silently dropped the group. Stop on any ambiguous identity, busy dialog, unknown instance, protected view or unsaved target.
+Confirm the same active path and PID after explicit activation. In tests Word silently dropped grouped Undo on an inactive document. Stop on any ambiguous identity, busy dialog, unknown instance, protected view or unsaved target.
 
 Use an absolute local path for each variable below. Write the approved UTF-8 plan to $plan. Put $audit in a local working folder away from unrelated files. Each command creates its own run folder. Treat copies as confidential.
 
@@ -66,10 +76,11 @@ For a read-only request omit --for-edit to keep a separate planning snapshot ins
 
 Pause here. Inspect the preview. For planning only, return the plan and findings now. Keep the receipt unmodified. Snapshot and source.json must remain together. Plain check --edits validates schema and cross-edit conflicts only. Adding --snapshot and --out to check performs the same offline checks as preview.
 
-For an authorized live edit, pause typing, switching documents and manual saves. Use a single command for the batch. Substitute trial for apply only for a separately requested rehearsal. Never queue batches.
+Use one command per approved batch. For a separately requested rehearsal use trial without --temporary-focus. Never queue batches. For a temporary switch, tell the writer they can keep reading during the rehearsal. Ask them to avoid typing, saving and switching during live changes. They do not have to select the target or close the other document. Without a temporary switch use the same command with the flag omitted and the target already active.
 
 ```powershell
-& $py $live apply --pid $wordPid --docx $fullPath --edits $plan --preview $preview --workdir $audit
+# Example for an authorized temporary switch. Omit --temporary-focus otherwise.
+& $py $live apply --temporary-focus --pid $wordPid --docx $fullPath --edits $plan --preview $preview --workdir $audit
 if ($LASTEXITCODE -ne 0) { throw 'Stopped. Inspect the journal.' }
 ```
 
@@ -151,3 +162,7 @@ uv pip install --python $py pywin32==312 psutil lxml python-docx
 ```
 
 The self-check is optional and independent of any manuscript. It may undo only its own synthetic edits. The live helper never performs Undo on the user's document.
+
+## Focus tests
+
+Run `word_focus_checks.py` for deterministic activity tests. Add `--word` for two hidden Word hosts and interference checks. Run `word_focus_tests.py` separately to test 2, 4, 10 and 22 disposable documents. Use `--rounds 2` for sequential edits. These tests use synthetic files by default. Keep Word idle, use the skill interpreter and run one test at a time. Hidden host tests verify Word window activation, document integrity and Undo. They do not measure visible desktop flicker or simulate a human with a physical keyboard.

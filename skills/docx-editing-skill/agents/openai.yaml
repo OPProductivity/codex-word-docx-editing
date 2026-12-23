@@ -1,4 +1,4 @@
 interface:
   display_name: "DOCX Guard for Word"
   short_description: "Live Word edits, comments, tracked changes and DOCX checks"
-  default_prompt: "Check Word first. Prefer live_word.py. For unsupported package edits on an open document use word-session.md and word_session.py. Explain default saving, opt-out and Undo loss before closure. Use protocol.md for closed files."
+  default_prompt: "Check Word first. Prefer live_word.py. For an authorized temporary window switch use apply --temporary-focus after preview. For unsupported package edits on an open document use word-session.md and word_session.py. Explain default saving, opt-out and Undo loss before closure. Use protocol.md for closed files."

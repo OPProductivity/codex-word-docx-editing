@@ -456,6 +456,7 @@ def validate(path):
 
 import word_plan as wp
 import word_preview as preview
+import word_focus
 
 
 def focused(d):
@@ -466,16 +467,23 @@ def focused(d):
     )
 
 
-def activate_window(d, path, hwnd):
+def activate_window(d, path, hwnd, source=None, stamp=None):
     ready(d, path)
     require(d.Windows.Count == 1 and d.ActiveWindow.Hwnd == hwnd, "Ambiguous target window")
     check_ui(hwnd)
     current = d.Application.ActiveWindow.Hwnd
+    require(source is None or current == source, "Active Word window changed before activation")
     if current != hwnd:
+        if source is None and d.Application.Visible:
+            stamp = word_focus.quiet(guard, log)
+            ready(d, path)
         check_ui(current)
         require(not dialogs() and d.Application.ActiveWindow.Hwnd == current, "Word state changed")
+        window = d.ActiveWindow
+        require(window.Hwnd == hwnd, "Changed target window")
         guard()
-        call("activate target window", lambda: d.ActiveWindow.Activate())
+        word_focus.unchanged(stamp)
+        call("activate target window", lambda: window.Activate())
     state(d, path)
     require(d.ActiveWindow.Hwnd == hwnd, "Window changed during activation")
 
@@ -715,10 +723,12 @@ class SaveWatch:
 
 
 def apply(
-    d, path, edits, reference=None, group=True, session=None, watch=None, receipt=None
+    d, path, edits, reference=None, group=True, session=None, watch=None, receipt=None,
+    focus=None,
 ):
     global deadline
-    call("state", lambda: state(d, path, "live" if session else "trial"))
+    check = ready if focus else state
+    call("state", lambda: check(d, path, "live" if session else "trial"))
     before = signature(d)
     old, info, _ = before
     if not session:
@@ -739,6 +749,8 @@ def apply(
             )
     if reference is not None:
         require(reference[:2] == (before, plans), "Live and trial baseline differ")
+    if focus:
+        focus.enter(sys.modules[__name__], d, path)
     u = d.Application.UndoRecord
     call("last state", lambda: state(d, path, "live" if session else "trial"))
     require(
@@ -761,6 +773,8 @@ def apply(
                 watch.stamp() == watch.last,
                 "Disk changed during live preparation. No live edits made.",
             )
+        if focus:
+            word_focus.unchanged(focus.stamp)
         recovery.record("pending")
     if group:
         mutate("start undo", lambda: u.StartCustomRecord("Codex approved edits"))
@@ -950,7 +964,7 @@ def verify_holders(path, pid):
     )
 
 
-def process(path, pid, edits, folder, commit, receipt, raw):
+def process(path, pid, edits, folder, commit, receipt, raw, temporary_focus=False):
     require(
         not str(path).startswith("\\\\\\\\")
         and path.suffix.lower() == ".docx"
@@ -966,8 +980,10 @@ def process(path, pid, edits, folder, commit, receipt, raw):
     owner = psutil.Process(pid)
     require(pid in words(), "Expected running Word PID")
     first = target(path, pid)
-    call("initial state", lambda doc=first[3]: state(doc, path))
+    check = ready if temporary_focus or not commit else state
+    call("initial state", lambda doc=first[3]: check(doc, path))
     hwnd = first[1]
+    focus = word_focus.TemporaryFocus(first[3], hwnd) if temporary_focus else None
     del first
     gc.collect()
 
@@ -1026,6 +1042,7 @@ def process(path, pid, edits, folder, commit, receipt, raw):
             session=(recovery, pid),
             watch=watch,
             receipt=receipt,
+            focus=focus,
         )
     except Exception as exc:
         if recovery.pending():
@@ -1044,8 +1061,6 @@ def process(path, pid, edits, folder, commit, receipt, raw):
             raise RuntimeError(f"{exc} {warning}") from exc
         raise
     log("live end", intermediate_disk_changes=watch.count)
-    del row
-    gc.collect()
     from io import BytesIO
     result = folder / "saved.docx"
     data = shared_bytes(path, result)
@@ -1066,6 +1081,10 @@ def process(path, pid, edits, folder, commit, receipt, raw):
             output.write(data)
         raise
     print(f"{len(reference[1])} applied, 0 missing. Saved copy verified.")
+    if focus:
+        focus.restore(sys.modules[__name__], row[3], path)
+    del row, focus
+    gc.collect()
 
     def witness():
         versions.verify(original, digest)
@@ -1141,7 +1160,11 @@ def main():
     ap.add_argument("--out", type=Path)
     ap.add_argument("--reviewed-run")
     ap.add_argument("--for-edit", action="store_true", help="Reuse a project recovery snapshot for an authorized live edit")
+    ap.add_argument("--temporary-focus", action="store_true",
+                    help="Authorized apply only: switch after rehearsal, then restore if safe")
     args = ap.parse_args()
+    require(not args.temporary_focus or args.mode == "apply",
+            "--temporary-focus is only valid for apply")
     if args.mode in ("check", "preview", "trial", "apply"):
         require(args.edits, "Use --edits with a JSON plan")
         raw = args.edits.read_bytes()
@@ -1241,7 +1264,8 @@ def main():
                 validate(copy)
             else:
                 process(
-                    path, args.pid, edits, folder, args.mode == "apply", receipt, raw
+                    path, args.pid, edits, folder, args.mode == "apply", receipt, raw,
+                    temporary_focus=args.temporary_focus,
                 )
             log("done")
         except BaseException as e:

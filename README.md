@@ -43,10 +43,16 @@ Start a fresh Codex session and mention `$docx-editing-skill`. The repository al
 
 ## How to work with Word
 
-1. Save your document locally. Other documents may stay open. With your permission the agent can activate the exact saved target once before planning. It may bring Word forward. Closed documents use the separate staged workflow and need no click. Start with a disposable copy.
+1. Save your document locally. Other documents may stay open. With your permission the agent can leave the document you are reading active until the private rehearsal finishes. The live edit may bring Word forward. Closed documents use the separate staged workflow and need no click. Start with a disposable copy.
 2. Ask the agent to preview changes. Review the exact sentences, spaces, references and formatting. A snapshot only includes saved content.
-3. **Pause typing, saving, Undo and switching documents during the edit.** The helper checks the active document, runs a private rehearsal and verifies the saved copy. Wait for the agent to report the result.
+3. **Pause typing, saving, Undo and switching documents during the live change.** The helper checks the active document and verifies the saved copy. Wait for the agent to report the result.
 4. If interrupted, preserve new typing separately and inspect Word and the run journal before recovery. Undo may also remove your typing. A manual save can put an intermediate version on disk. Never assume a stopped edit rolled back.
+
+### Reading one document while editing another
+
+Ask the agent to use `apply --temporary-focus` for an authorized switch. The helper waits for 1.2 seconds without desktop input before switching a visible Word window. Continued activity can defer the edit after six seconds. Mouse movement and scrolling count too. The activity check reads the Windows last-input timestamp without recording keystrokes or mouse positions. It cannot prevent every collision with typing.
+
+After a verified save, the helper tries to return to the previous Word window. If you have switched windows or resumed input, it can leave the new selection alone. An unconfirmed return does not mean the save failed. Check the result before doing anything else. This applies to live edits. The separate close and reopen workflow still needs a selected target.
 
 The helper uses Windows COM automation through pywin32. It checks window responsiveness, document identity and unexpected changes. It cannot guarantee that Word will remain responsive or catch every concurrent save. Each successful live batch has its own Undo group.
 
@@ -75,6 +81,8 @@ After verification the helper asks Windows to send a redundant trial or rollback
 The inventory waits up to 30 seconds for Word windows. The private rehearsal allows 60 seconds for Word activation and reports a delay after 20 seconds. The five-second live progress check stays in place. These checks cannot cancel a blocked COM call. Run `& $py "$skill/scripts/word_startup_tests.py"` for startup and activation tests using four synthetic documents.
 
 For offline recovery checks run `& $py "$skill/scripts/word_recovery_tests.py"`. For a guarded save, close and reopen test with four synthetic files run `& $py "$skill/scripts/word_session_tests.py"` while Word is idle. With Word closed, run `& $py "$skill/scripts/word_interruption_tests.py"` to test manual closes and interrupted replacements. Run tests one at a time. The recovery tests deliberately report simulated retention warnings. Check the final result.
+
+Run `& $py "$skill/scripts/word_focus_checks.py" --word` for window and activity checks. Run `& $py "$skill/scripts/word_focus_tests.py" --rounds 2` separately to test 2, 4, 10 and 22 synthetic documents in a hidden Word instance. These counts are test cases. The helper imposes no document-count limit. See the [live Word guide](skills/docx-editing-skill/references/live-word.md) for what these tests cover.
 
 ## Scope and testing
 
