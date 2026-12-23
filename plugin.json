@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "docx-guard",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Edit local DOCX files in desktop Word on Windows. Preview edits, verify saves and keep recovery copies. Requires Python and Microsoft Word.",
   "extensions": {
     "com.openai": {

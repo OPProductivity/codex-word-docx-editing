@@ -12,4 +12,14 @@ The two installed editors use the same local recovery versions. For an authorize
 - After verification only, Windows is asked to recycle the current run's rollback or trial. If retirement fails or is uncertain, report the warning and path. Do not delete anything manually. Recycled bytes still consume space until the user empties the Bin. The helpers never empty it. New distinct recovery versions and audit logs have no automatic expiration. Existing files from older operations are never pruned.
 - On a failed, deferred or interrupted edit retain all remaining artifacts. Never retry a write to fix cleanup. Inspect the event journal, receipts, pending marker and actual file state. A successful replacement consumes the candidate even if reopening later fails. The new bytes can already be at the original path. Never restore automatically.
 
+## Temporary hard links
+
+A sync client can briefly give a recovery file another name on disk. A second hard link also allows another writer to modify the same bytes. Only the helper's own timestamped recovery pair (`source.json` and `snapshot.docx`) qualifies for a bounded wait. One command shares up to 12 seconds of waiting across both files and all recovery checks. Checks run every 500 ms, with a shorter final interval when needed. The wait performs no Word automation. Ordinary single-link files need no sleep.
+
+Leave the running command alone during `Recovery links waiting`. Poll that same command. Do not retry the edit, remove a link, disable a guard or switch editing methods. The journal and console show filenames, counts and wait duration. After the links clear, the helper checks file identities, timestamps, sizes, the metadata mapping and the snapshot digest. When taking a backup it also rechecks the saved target after a wait. A change, missing file during the wait or persistent extra link stops verification. Inspect the error and the saved state. A stop after Save is different from a refusal before editing. The existing recovery and interruption rules still apply.
+
+No extra wait is permitted between closing the target and replacing it. The live document, preparation receipt, staged candidate, rehearsal file and rollback remain outside this exception. This does not enable cloud coauthoring or make an unsupported sync location safe for guarded replacement.
+
 Run scripts/word_recovery_tests.py for isolated checks of reuse, corruption and refused cleanup. Run the separate Word checks serially.
+
+Run `scripts/word_link_tests.py` for local temporary-link, integrity and timeout tests. Run `scripts/word_link_tests.py --word` for hidden Word tests with 2, 4, 10 and 22 disposable documents. Run `scripts/word_session_tests.py --with-links` separately to test a guarded replacement. Use the skill interpreter on a local NTFS volume. Tests create additional names only for disposable fixtures and never for a writer's real recovery copies.

@@ -74,6 +74,8 @@ If you close the document yourself for an edit, the skill instructs the agent to
 
 The helpers use a **Word recovery** folder alongside the document, inside **With Codex** if that directory already exists. They do not create a With Codex folder. Each document has a separate folder of timestamped versions. An identical saved version can be reused. Saving pending changes can add a second version. These are private local files and can include confidential writing. Keep the document, audit folder and recovery area outside shared repositories and synced folders.
 
+If a sync client temporarily creates extra hard links to a recovery file, the helper can wait up to 12 seconds per command. It checks every half second without calling Word, then verifies the files again. Leave the command running. Persistent links or changed files stop verification. The helper does not wait on links to your original document or a staged replacement. These checks do not enable coauthoring.
+
 After verification the helper asks Windows to send a redundant trial or rollback file to the Recycle Bin. If recycling is blocked, check the reported path. The helper never empties the Bin or expires recovery versions. Journals, read-only inspection snapshots and files from interrupted operations are retained. The [recovery guide](skills/docx-editing-skill/references/word-recovery.md) explains how to locate them.
 
 ## Startup and testing
@@ -83,6 +85,8 @@ The inventory waits up to 30 seconds for Word windows. The private rehearsal all
 For offline recovery checks run `& $py "$skill/scripts/word_recovery_tests.py"`. For a guarded save, close and reopen test with four synthetic files run `& $py "$skill/scripts/word_session_tests.py"` while Word is idle. With Word closed, run `& $py "$skill/scripts/word_interruption_tests.py"` to test manual closes and interrupted replacements. Run tests one at a time. The recovery tests deliberately report simulated retention warnings. Check the final result.
 
 Run `& $py "$skill/scripts/word_focus_checks.py" --word` for window and activity checks. Run `& $py "$skill/scripts/word_focus_tests.py" --rounds 2` separately to test 2, 4, 10 and 22 synthetic documents in a hidden Word instance. These counts are test cases. The helper imposes no document-count limit. See the [live Word guide](skills/docx-editing-skill/references/live-word.md) for what these tests cover.
+
+Run `& $py "$skill/scripts/word_link_tests.py"` for recovery link and timeout tests. Add `--word` for the hidden Word tests. Run `word_session_tests.py --with-links` separately to test the guarded workflow on a local NTFS volume.
 
 ## Scope and testing
 

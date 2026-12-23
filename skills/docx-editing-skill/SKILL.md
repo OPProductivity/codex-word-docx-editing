@@ -36,7 +36,7 @@ If a live write is interrupted, warn the writer that Undo can also remove their 
 
 ## Recovery for open Word documents
 
-Read [recovery storage](references/word-recovery.md). The installed helpers manage their own backups. Never add a separate sibling backup or run cleanup on a stopped operation. Pass the prepare run’s source.json to word_session.py commit. The receipt identifies the recovery snapshot and the only editable candidate.
+Read [recovery storage](references/word-recovery.md). The installed helpers manage their own backups. If temporary recovery links are reported, wait for the same command to finish. It checks every 500 ms for up to 12 seconds. Never start a second writer or remove links manually. Never add a separate sibling backup or run cleanup on a stopped operation. Pass the prepare run’s source.json to word_session.py commit. The receipt identifies the recovery snapshot and the only editable candidate.
 
 ## Global Path Behavior
 

@@ -247,7 +247,8 @@ def checkpoint(path, pid, folder, save, state=None):
     preflight(d, path, hwnd, save)
     owners = owner_ids(path)
     initial = members(d.Application)
-    prior, old = lw.backup(path, folder)
+    budget = versions.LinkBudget(lw.log)
+    prior, old = lw.backup(path, folder, budget)
     state.update(phase="backed up", before_save=str(prior), old=old)
     require(disk(path, folder) == old, "Unstable original")
     changed = not d.Saved
@@ -268,8 +269,8 @@ def checkpoint(path, pid, folder, save, state=None):
             lw.text(d) == previous, "Body changed during save. Inspect saved document."
         )
     preflight(d, path, hwnd)
-    snap, sha = lw.backup(path, folder) if changed else (prior, old)
-    versions.verify(prior, old)
+    snap, sha = lw.backup(path, folder, budget) if changed else (prior, old)
+    versions.verify_version(path, prior, old, budget)
     stamp = identity(path)
     require(
         disk(path, folder) == sha and (changed or sha == old), "Saved version changed"
@@ -436,10 +437,14 @@ def commit(path, pid, folder, source, approved, accept, restore_position, state=
     local(tmp)
     require(tmp.stat().st_dev == path.stat().st_dev, "Invalid candidate volume")
 
-    def backups():
-        versions.verify(original_file, sha)
+    budget = versions.LinkBudget(lw.log)
+
+    def backups(*, wait=True):
+        # Never prolong the closed interval for a sync client.
+        limit = budget if wait else versions.LinkBudget(lw.log, seconds=0)
+        versions.verify_version(path, original_file, sha, limit)
         if prior != original_file:
-            versions.verify(prior, plan["prior_sha"])
+            versions.verify_version(path, prior, plan["prior_sha"], limit)
     backups()
     approved = approved.lower()
     require(sha != approved, "Unchanged candidate. Leave Word open.")
@@ -591,7 +596,7 @@ def commit(path, pid, folder, source, approved, accept, restore_position, state=
         released()
         require(access.exclusive_digest(tmp).hex() == approved, "Staged file changed")
         check_file(path, sha, stamp)
-        backups()
+        backups(wait=False)
         local(tmp)
         require(access.exclusive_digest(tmp).hex() == approved, "Candidate changed")
         phase("publishing")

@@ -435,9 +435,14 @@ def snapshot(src, dst, retain=True):
 import word_recovery as versions
 
 
-def backup(path, folder):
+def backup(path, folder, budget=None):
+    budget = budget or versions.LinkBudget(log)
+    remaining = budget.remaining
     data = shared_bytes(path, folder / "recovery.docx")
-    saved, digest = versions.store(path, data, check_package)
+    saved, digest = versions.store(path, data, check_package, budget)
+    if budget.remaining < remaining:
+        require(snapshot(path, folder / "recheck.docx", retain=False) == digest,
+                "Saved target changed while waiting for recovery links. Inspect before editing.")
     log("recovery version", file=str(saved), sha256=digest)
     print("Recovery version:", saved, flush=True)
     return saved, digest
@@ -996,7 +1001,8 @@ def process(path, pid, edits, folder, commit, receipt, raw, temporary_focus=Fals
         )
 
     ownership()
-    original, digest = backup(path, folder)
+    budget = versions.LinkBudget(log)
+    original, digest = backup(path, folder, budget)
     preview.verify(receipt, path, raw, original, digest)
     with original.open("rb") as src, trial.open("xb") as dst:
         shutil.copyfileobj(src, dst)
@@ -1017,7 +1023,7 @@ def process(path, pid, edits, folder, commit, receipt, raw, temporary_focus=Fals
         call("trial reclose", lambda doc=d: doc.Close(0))
         del d, app
     trial_hash = versions.sha(trial.read_bytes())
-    versions.verify(original, digest)
+    versions.verify_version(path, original, digest, budget)
     if not commit:
         print("trial verified, no live writes. Separate trial retained for inspection.")
         return
@@ -1071,7 +1077,7 @@ def process(path, pid, edits, folder, commit, receipt, raw, temporary_focus=Fals
             "Saved package differs from trial. Inspect manually.",
         )
         versions.verify(trial, trial_hash)
-        versions.verify(original, digest)
+        versions.verify_version(path, original, digest, budget)
         final_hash = versions.sha(data)
         require(snapshot(path, result, retain=False) == final_hash, "Changed during verification")
         log("saved verified", sha256=final_hash, source=str(original))
@@ -1087,7 +1093,7 @@ def process(path, pid, edits, folder, commit, receipt, raw, temporary_focus=Fals
     gc.collect()
 
     def witness():
-        versions.verify(original, digest)
+        versions.verify_version(path, original, digest, budget)
         require(snapshot(path, result, retain=False) == final_hash, "Saved file changed")
     versions.recycle_duplicate(trial, trial_hash, witness, log)
 

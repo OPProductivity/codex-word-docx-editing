@@ -1,6 +1,8 @@
 """Private four-document smoke test. Never targets a real user path."""
 
 import json
+import os
+import threading
 import subprocess
 import sys
 import tempfile
@@ -12,7 +14,7 @@ import live_word as lw
 import word_session as ws
 
 
-def main():
+def main(*, with_links=False):
     with tempfile.TemporaryDirectory(prefix="docx-session-check-") as tmp:
         base = Path(tmp).resolve()
         files = [base / f"sample-{n}.docx" for n in range(4)]
@@ -68,6 +70,8 @@ def main():
                     else:
                         lw.require(res.returncode == 0, res.stdout + res.stderr)
 
+                    return res.stdout
+
                 run("prepare", "--no-save-unsaved", refusal="Pending changes")
                 lw.require(
                     not target.Saved and before == ws.disk(path, base),
@@ -106,7 +110,21 @@ def main():
                     word.Documents.Count == 4 and target.Saved,
                     "Deferred edit closed file",
                 )
-                run("commit", *args, "--accept-undo-loss")
+                if with_links:
+                    # Only the disposable recovery pair, never the trusted receipt.
+                    alias = base / "temporary-sync-name"
+                    os.link(source, alias)
+                    release = threading.Timer(3.0, alias.unlink)
+                    release.start()
+                    try:
+                        output = run("commit", *args, "--accept-undo-loss")
+                    finally:
+                        release.join()
+                    lw.require("snapshot.docx=2" in output and
+                               "Recovery links verified" in output, "Missing recovery wait")
+                    print("PASS temporary link during guarded commit")
+                else:
+                    run("commit", *args, "--accept-undo-loss")
                 result = json.loads(next(base.glob("*/operation.json")).read_text())
                 lw.require(
                     result["phase"] == "verified"
@@ -138,4 +156,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(with_links="--with-links" in sys.argv)
